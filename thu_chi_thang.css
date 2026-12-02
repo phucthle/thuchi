@@ -824,6 +824,10 @@
                 padding: 4px 2px;
             }
 
+            .tk-plan-wrapper td {
+                overflow: hidden;
+            }
+
             .tk-plan-wrapper th {
                 font-size: 10px;
             }
@@ -832,6 +836,23 @@
                 font-size: 12px;
                 padding: 4px 2px;
                 min-height: 34px;
+                min-width: 0;
+                max-width: 100%;
+                width: 100%;
+            }
+
+            .tk-plan-wrapper td input[type="date"] {
+                min-width: 0 !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                -webkit-appearance: none;
+                appearance: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+                padding: 4px 2px;
+                overflow: hidden;
             }
 
             .tk-plan-wrapper .chk-box {
@@ -849,22 +870,22 @@
             }
 
             .tk-plan-wrapper .col-tk-transfer {
-                width: 14%;
+                width: 13%;
                 min-width: 0;
             }
 
             .tk-plan-wrapper .col-tk-month {
-                width: 31%;
+                width: 35%;
                 min-width: 0;
             }
 
             .tk-plan-wrapper .col-tk-target {
-                width: 27%;
+                width: 25%;
                 min-width: 0;
             }
 
             .tk-plan-wrapper .col-tk-term {
-                width: 15%;
+                width: 14%;
                 min-width: 0;
             }
 
@@ -874,7 +895,7 @@
             }
 
             .tk-accounts-wrapper table {
-                min-width: 620px;
+                min-width: 640px;
             }
 
             .tk-accounts-wrapper th,
@@ -883,10 +904,16 @@
                 padding: 4px 3px;
             }
 
+            .tk-accounts-wrapper td {
+                overflow: hidden;
+            }
+
             .tk-accounts-wrapper input.user-input {
                 font-size: 12px;
                 padding: 4px 3px;
                 min-height: 34px;
+                min-width: 0;
+                max-width: 100%;
             }
 
             .tk-accounts-wrapper .chk-box {
@@ -911,7 +938,10 @@
             }
 
             .tk-accounts-wrapper td input[type="date"] {
-                min-width: 112px;
+                min-width: 132px;
+                max-width: 100%;
+                -webkit-appearance: none;
+                appearance: none;
             }
 
             .modal-overlay {
@@ -1170,8 +1200,36 @@
                 table-layout: fixed;
             }
 
+            .tk-plan-wrapper td {
+                overflow: hidden;
+            }
+
+            .tk-plan-wrapper th {
+                font-size: 10px;
+            }
+
+            .tk-plan-wrapper .col-tk-transfer { width: 13%; min-width: 0; }
+            .tk-plan-wrapper .col-tk-month { width: 35%; min-width: 0; }
+            .tk-plan-wrapper .col-tk-target { width: 25%; min-width: 0; }
+            .tk-plan-wrapper .col-tk-term { width: 14%; min-width: 0; }
+            .tk-plan-wrapper .col-tk-action { width: 13%; min-width: 0; }
+
+            .tk-plan-wrapper td input[type="date"] {
+                min-width: 0 !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                -webkit-appearance: none;
+                appearance: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+                padding: 4px 2px;
+                overflow: hidden;
+            }
+
             .tk-accounts-wrapper table {
-                min-width: 620px;
+                min-width: 640px;
             }
 
             .table-scroll-wrapper th,
@@ -1183,6 +1241,8 @@
             .table-scroll-wrapper input.user-input {
                 font-size: 12px;
                 min-height: 34px;
+                min-width: 0;
+                max-width: 100%;
                 padding: 4px 3px;
             }
 
@@ -1260,7 +1320,7 @@
             #summary_table th,
             #summary_table td {
                 min-width: 142px;
-                font-size: 14px;
+                font-size: 13px;
                 padding: 8px 6px;
             }
 
@@ -1270,18 +1330,18 @@
                 max-width: 158px;
                 white-space: normal;
                 word-break: break-word;
-                font-size: 14px;
+                font-size: 13px;
             }
 
             #summary_table input.user-input {
-                font-size: 16px;
+                font-size: 15px;
                 padding: 6px 4px;
                 min-width: 124px;
                 min-height: 44px;
             }
 
             .ton-row {
-                font-size: 15px;
+                font-size: 14px;
             }
 
             /* Modals */
