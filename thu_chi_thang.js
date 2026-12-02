@@ -1,0 +1,1680 @@
+        // --- GLOBAL STATE ---
+        let appData = {
+            tongDauVao: 200000000,
+            fixedCosts: [
+                { id: generateId(), name: 'Tiền điện', amount: 1500000, isCum: false, type: '-' },
+                { id: generateId(), name: 'Lương thưởng', amount: 10000000, isCum: false, type: '+' }
+            ],
+            tkData: [],
+            soData: {},
+            manualDeficit: {},
+
+            autoRowSettings: {},
+            soSplits: {},
+            manualNav: {},
+            manualThieuDau: {},
+            summaryNote: '',
+
+            // --- BẢN UPDATE ---
+            tkAccounts: [],
+            transferred: { so: {}, tkPlan: {} },
+            isMergingTk: false,
+            mergeSelections: {},
+            historicalSoInterest: {}
+        };
+
+        let soTabCounter = 0;
+        let activeTabId = null;
+        let activeSoTabs = [];
+
+        // Split Modal State
+        let currentSplitTabId = null;
+        let currentSplitPreviewAmount = 0;
+        let currentSplitDataTemp = [];
+        let lastCalculatedThieuDau = {};
+
+        // --- UTILITIES ---
+        function generateId() { return Math.random().toString(36).substr(2, 9); }
+
+        function formatNumber(num) {
+            if (!num && num !== 0) return '';
+            return Math.round(num).toLocaleString('vi-VN');
+        }
+
+        function parseFormattedNumber(str) {
+            if (!str) return 0;
+            const cleanStr = String(str).replace(/\./g, '').replace(/,/g, '.');
+            return parseFloat(cleanStr) || 0;
+        }
+
+        function getMonthStr(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        }
+
+        function getDateStr(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatDisplayMonth(monthStr) {
+            const [y, m] = monthStr.split('-');
+            return `Tháng ${parseInt(m)}/${y}`;
+        }
+        function scrollToRow(rowId) {
+            setTimeout(() => {
+                const el = document.getElementById(rowId);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    // Reset animation để có thể nhấp nháy nhiều lần
+                    el.classList.remove('flash-highlight');
+                    void el.offsetWidth; // Trigger reflow
+                    el.classList.add('flash-highlight');
+                }
+            }, 100); // Đợi 100ms để DOM kịp render xong
+        }
+
+        // --- TAB MANAGEMENT ---
+        function switchTab(tabId) {
+            activeTabId = tabId;
+            const contents = document.getElementsByClassName("tab-content");
+            for (let i = 0; i < contents.length; i++) contents[i].style.display = "none";
+
+            const links = document.querySelectorAll("#tab_scroll_container button, #tab_static_controls button");
+            links.forEach(btn => btn.classList.remove("active"));
+
+            if (tabId === 'summary') {
+                document.getElementById('summary_tab_content').style.display = "block";
+                document.getElementById("btn_tab_summary").classList.add("active");
+                renderFixedCostsSection();
+                renderSummary();
+            } else if (tabId === 'tk') {
+                document.getElementById('tk_tab_content').style.display = "block";
+                document.getElementById("btn_tab_tk").classList.add("active");
+                renderTkTab();
+            } else {
+                document.getElementById(`content_${tabId}`).style.display = "block";
+                const btn = document.getElementById(`btn_${tabId}`);
+                if (btn) { btn.classList.add("active"); btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); }
+            }
+        }
+
+        function toggleSection(sectionId, btn) {
+            const sec = document.getElementById(sectionId);
+            if (sec.style.display === 'none') {
+                sec.style.display = 'block';
+                btn.innerText = '👁️ Ẩn';
+            } else {
+                sec.style.display = 'none';
+                btn.innerText = '👁️ Hiện';
+            }
+        }
+
+        // --- SỔ TAB LOGIC ---
+        function addNewSoTab(restoreId = null, restoreData = null) {
+            soTabCounter++;
+            const tabId = restoreId || 'tab_so_' + soTabCounter;
+            if (!restoreId) {
+                appData.soData[tabId] = {
+                    name: `Sổ ${soTabCounter}`, capital: 100000000, term: 12, rate: 8.5, start: '', end: '', note: '',
+                    isTaiTuc: false, isFixedCost: true
+                };
+            }
+            activeSoTabs.push(tabId);
+
+            const btn = document.createElement("button");
+            btn.innerHTML = `${appData.soData[tabId].name} <span class="close-tab-span" onclick="closeSoTab(event, '${tabId}')">×</span>`;
+            btn.id = `btn_${tabId}`;
+            btn.onclick = function () { switchTab(tabId); };
+            document.getElementById("tab_scroll_container").appendChild(btn);
+
+            const template = document.getElementById("so-template").innerHTML;
+            const container = document.getElementById("so_container");
+            const newDiv = document.createElement("div");
+            newDiv.innerHTML = template.replace(/{{TAB_ID}}/g, tabId).replace(/{{TAB_NUM}}/g, soTabCounter);
+            container.appendChild(newDiv);
+
+            if (restoreData) {
+                document.getElementById(`name_${tabId}`).value = restoreData.name || '';
+                document.getElementById(`capital_${tabId}`).value = formatNumber(restoreData.capital);
+                document.getElementById(`term_${tabId}`).value = restoreData.term !== undefined ? restoreData.term : 12;
+                document.getElementById(`rate_${tabId}`).value = restoreData.rate || 0;
+                document.getElementById(`start_date_${tabId}`).value = restoreData.start || '';
+                document.getElementById(`end_date_${tabId}`).value = restoreData.end || '';
+                document.getElementById(`note_${tabId}`).value = restoreData.note || '';
+
+                // Tương thích ngược
+                if (restoreData.isTaiTuc !== undefined) document.getElementById(`taituc_${tabId}`).checked = restoreData.isTaiTuc;
+                if (restoreData.isFixedCost !== undefined) document.getElementById(`fixedcost_${tabId}`).checked = restoreData.isFixedCost;
+            }
+
+            handleTaiTucChange(tabId, true); // Gọi để cập nhật UI Checkbox
+            handleSoChange(tabId);
+            switchTab(tabId);
+            return tabId;
+        }
+
+        function handleTaiTucChange(tabId, skipRender = false) {
+            const isTaiTuc = document.getElementById(`taituc_${tabId}`).checked;
+            appData.soData[tabId].isTaiTuc = isTaiTuc;
+
+            const fixedCostCb = document.getElementById(`fixedcost_${tabId}`);
+            if (isTaiTuc) {
+                fixedCostCb.checked = false;
+                fixedCostCb.disabled = true;
+                appData.soData[tabId].isFixedCost = false;
+            } else {
+                fixedCostCb.disabled = false;
+            }
+            if (!skipRender) handleSoChange(tabId);
+        }
+
+        function handleFixedCostChange(tabId) {
+            appData.soData[tabId].isFixedCost = document.getElementById(`fixedcost_${tabId}`).checked;
+            if (activeTabId === 'summary') {
+                renderFixedCostsSection(); renderSummary();
+            }
+        }
+
+        function closeSoTab(event, tabId) {
+            event.stopPropagation();
+            if (!confirm("Đại ca có chắc muốn xóa Sổ này không? Mọi dữ liệu lãi suất sẽ bị mất khỏi Bảng Tổng Kết.")) return;
+
+            document.getElementById(`btn_${tabId}`).remove();
+            document.getElementById(`content_${tabId}`).remove();
+            activeSoTabs = activeSoTabs.filter(id => id !== tabId);
+            delete appData.soData[tabId];
+            delete appData.soSplits[tabId];
+            delete appData.autoRowSettings[`so_${tabId}`];
+
+            if (activeTabId === tabId) {
+                if (activeSoTabs.length > 0) switchTab(activeSoTabs[activeSoTabs.length - 1]);
+                else switchTab('summary');
+            } else {
+                if (activeTabId === 'summary') renderSummary();
+            }
+        }
+
+        function duplicateSoTab(sourceTabId) {
+            const newTabId = addNewSoTab();
+            const src = appData.soData[sourceTabId];
+            appData.soData[newTabId] = { ...src, name: src.name + ' (Copy)' };
+
+            if (appData.soSplits[sourceTabId]) {
+                appData.soSplits[newTabId] = JSON.parse(JSON.stringify(appData.soSplits[sourceTabId]));
+            }
+            if (appData.autoRowSettings[`so_${sourceTabId}`]) {
+                appData.autoRowSettings[`so_${newTabId}`] = JSON.parse(JSON.stringify(appData.autoRowSettings[`so_${sourceTabId}`]));
+            }
+
+            document.getElementById(`name_${newTabId}`).value = appData.soData[newTabId].name;
+            document.getElementById(`capital_${newTabId}`).value = formatNumber(src.capital);
+            document.getElementById(`term_${newTabId}`).value = src.term;
+            document.getElementById(`rate_${newTabId}`).value = src.rate;
+            document.getElementById(`start_date_${newTabId}`).value = src.start;
+            document.getElementById(`end_date_${newTabId}`).value = src.end;
+            document.getElementById(`note_${newTabId}`).value = src.note;
+
+            updateTabTitle(document.getElementById(`name_${newTabId}`), newTabId);
+            document.getElementById(`taituc_${newTabId}`).checked = src.isTaiTuc || false;
+            document.getElementById(`fixedcost_${newTabId}`).checked = src.isFixedCost !== false; // mặc định true
+            handleTaiTucChange(newTabId, true);
+            handleSoChange(newTabId);
+        }
+
+        function updateTabTitle(input, tabId) {
+            const btn = document.getElementById(`btn_${tabId}`);
+            if (btn) btn.innerHTML = `${input.value} <span class="close-tab-span" onclick="closeSoTab(event, '${tabId}')">×</span>`;
+            appData.soData[tabId].name = input.value;
+            if (activeTabId === 'summary') {
+                renderFixedCostsSection(); renderSummary();
+            }
+        }
+
+        function handleSoTermChange(tabId) {
+            autoCalcEndDate(tabId);
+            handleSoChange(tabId);
+        }
+
+        function handleSoStartDateChange(tabId) {
+            autoCalcEndDate(tabId);
+            handleSoChange(tabId);
+        }
+
+        function autoCalcEndDate(tabId) {
+            const termStr = document.getElementById(`term_${tabId}`).value;
+            const startStr = document.getElementById(`start_date_${tabId}`).value;
+
+            if (termStr && startStr) {
+                const term = parseInt(termStr);
+                const startD = new Date(startStr);
+                if (!isNaN(startD) && !isNaN(term)) {
+                    const endD = new Date(startStr);
+                    endD.setUTCMonth(endD.getUTCMonth() + term);
+
+                    const y = endD.getUTCFullYear();
+                    const m = String(endD.getUTCMonth() + 1).padStart(2, '0');
+                    const d = String(endD.getUTCDate()).padStart(2, '0');
+                    document.getElementById(`end_date_${tabId}`).value = `${y}-${m}-${d}`;
+                }
+            }
+        }
+
+        function handleSoChange(tabId) {
+            const capStr = document.getElementById(`capital_${tabId}`).value;
+            const cap = parseFormattedNumber(capStr);
+            document.getElementById(`capital_${tabId}`).value = formatNumber(cap);
+
+            const term = parseInt(document.getElementById(`term_${tabId}`).value) || 0;
+            const rate = parseFloat(document.getElementById(`rate_${tabId}`).value) || 0;
+            const start = document.getElementById(`start_date_${tabId}`).value;
+            const end = document.getElementById(`end_date_${tabId}`).value;
+            const note = document.getElementById(`note_${tabId}`).value;
+
+            appData.soData[tabId].capital = cap;
+            appData.soData[tabId].term = term;
+            appData.soData[tabId].rate = rate;
+            appData.soData[tabId].start = start;
+            appData.soData[tabId].end = end;
+            appData.soData[tabId].note = note;
+
+            renderSoTable(tabId);
+
+            if (activeTabId === 'summary') {
+                renderFixedCostsSection(); renderSummary();
+            }
+        }
+
+        function getSoMilestones(tabId) {
+            const data = appData.soData[tabId];
+            if (!data.start || !data.end || data.capital <= 0 || data.rate <= 0) return [];
+
+            const startD = new Date(data.start);
+            const endD = new Date(data.end);
+            if (startD >= endD) return [];
+
+            let milestones = [];
+            let currentM = new Date(data.start);
+            let previousM = new Date(data.start);
+            let currentCapital = data.capital;
+
+            // Bước 1: Tính toán
+            while (true) {
+                currentM.setUTCMonth(currentM.getUTCMonth() + 1);
+                let actualM = new Date(currentM);
+                if (actualM > endD) actualM = new Date(endD);
+
+                const diffTime = actualM - previousM;
+                const days = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+                if (days > 0) {
+                    const interest = (currentCapital * (data.rate / 100) / 365) * days;
+                    let roundedInt = 0;
+
+                    if (data.isTaiTuc) {
+                        // Nếu tái tục: KHÔNG LÀM TRÒN CHẴN NGÀN NỮA, CHỈ LÀM TRÒN SỐ THỰC VND
+                        roundedInt = Math.round(interest);
+                    } else {
+                        roundedInt = Math.round(interest / 1000) * 1000;
+                    }
+
+                    milestones.push({
+                        date: new Date(actualM),
+                        monthStr: `${actualM.getUTCFullYear()}-${String(actualM.getUTCMonth() + 1).padStart(2, '0')}`,
+                        days: days,
+                        capitalForMonth: currentCapital,
+                        interest: interest,
+                        roundedInterest: roundedInt
+                    });
+
+                    if (data.isTaiTuc) {
+                        currentCapital += roundedInt; // Cộng gốc + lãi để tính tháng tiếp
+                    }
+                }
+                previousM = new Date(actualM);
+                if (actualM.getTime() === endD.getTime()) break;
+            }
+
+            // Bước 2: Bù trừ làm tròn (Chỉ áp dụng khi KHÔNG tái tục)
+            if (!data.isTaiTuc && milestones.length > 0) {
+                let totalRawInterest = 0;
+                let totalRoundedInterest = 0;
+                let minInterestIndex = 0;
+                let minInterestValue = Infinity;
+
+                milestones.forEach((m, idx) => {
+                    totalRawInterest += m.interest;
+                    totalRoundedInterest += m.roundedInterest;
+
+                    if (m.roundedInterest < minInterestValue) {
+                        minInterestValue = m.roundedInterest;
+                        minInterestIndex = idx;
+                    }
+                });
+
+                let diff = Math.round(totalRawInterest) - totalRoundedInterest;
+                if (diff !== 0) {
+                    milestones[minInterestIndex].roundedInterest += diff;
+                }
+            }
+
+            return milestones;
+        }
+
+        function renderSoTable(tabId) {
+            const tbody = document.getElementById(`lai_thang_${tabId}`);
+            tbody.innerHTML = '';
+
+            const thTransfer = document.getElementById(`th_transfer_${tabId}`);
+            const isTaiTuc = appData.soData[tabId].isTaiTuc;
+
+            if (thTransfer) {
+                thTransfer.innerText = isTaiTuc ? "Vốn" : "TRANSFER";
+            }
+
+            let milestones = getSoMilestones(tabId);
+            if (milestones.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center" style="color:#999;">Vui lòng nhập đủ Vốn, Lãi suất, Ngày Bắt đầu và Ngày Kết thúc hợp lệ.</td></tr>';
+                return;
+            }
+
+            if (!appData.transferred.so[tabId]) appData.transferred.so[tabId] = {};
+            const currentMonthStr = getMonthStr(new Date()); // Lấy tháng hiện tại
+
+            milestones.forEach((m) => {
+                const tr = document.createElement('tr');
+
+                let firstColHtml = '';
+                if (isTaiTuc) {
+                    // Nếu là tái tục: Tự động highlight tháng cũ & hiện tại
+                    if (m.monthStr <= currentMonthStr) {
+                        tr.classList.add('row-transferred');
+                    }
+                    firstColHtml = `<td class="text-center" style="color: #1565c0; font-weight: bold;">${formatNumber(m.capitalForMonth)}</td>`;
+                } else {
+                    const isChecked = appData.transferred.so[tabId][m.monthStr] ? 'checked' : '';
+                    if (isChecked) tr.classList.add('row-transferred');
+                    firstColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferSo('${tabId}', '${m.monthStr}', this.checked)"></td>`;
+                }
+
+                tr.innerHTML = `
+                    ${firstColHtml}
+                    <td class="text-center font-bold">${formatDisplayMonth(m.monthStr)}</td>
+                    <td class="text-center" style="color: red; font-weight: bold;">${formatNumber(m.roundedInterest)}</td>
+                    <td class="text-center">${m.days}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function toggleTransferSo(tabId, monthStr, isChecked) {
+            if (!appData.transferred.so[tabId]) appData.transferred.so[tabId] = {};
+            appData.transferred.so[tabId][monthStr] = isChecked;
+            renderSoTable(tabId);
+        }
+
+        function calculateSoInterestForMonth(tabId, monthStr) {
+            const milestones = getSoMilestones(tabId);
+            let totalInterest = 0;
+            milestones.forEach(m => {
+                if (m.monthStr === monthStr) totalInterest += m.roundedInterest;
+            });
+
+            // Nếu sổ đã thay đổi thông số làm mất lãi tháng cũ -> Tự động móc Lịch sử ra bù vào
+            const currentMonthStr = getMonthStr(new Date());
+            if (totalInterest === 0 && monthStr <= currentMonthStr) {
+                if (appData.historicalSoInterest && appData.historicalSoInterest[tabId] && appData.historicalSoInterest[tabId][monthStr]) {
+                    return appData.historicalSoInterest[tabId][monthStr];
+                }
+            }
+
+            return totalInterest;
+        }
+
+        // --- TK TAB LOGIC ---
+        function renderTkTab() {
+            // Render section Kế Hoạch
+            const tbody = document.getElementById('tk_table_body');
+            tbody.innerHTML = '';
+
+            if (appData.tkData.length === 0) {
+                appData.tkData.push({ id: generateId(), monthStr: getDateStr(new Date()), target: 0, term: '' });
+            }
+
+            // Sắp xếp theo ngày tăng dần
+            appData.tkData.sort((a, b) => a.monthStr.localeCompare(b.monthStr));
+
+            appData.tkData.forEach((row) => {
+                const tr = document.createElement('tr');
+                tr.id = `row_tk_plan_${row.id}`;
+                const isChecked = appData.transferred.tkPlan[row.id] ? 'checked' : '';
+                if (isChecked) tr.classList.add('row-transferred');
+
+                // Xử lý tương thích ngược: Nếu data cũ đang là Tháng (YYYY-MM), tự thêm đuôi -01
+                let dateVal = row.monthStr;
+                if (dateVal && dateVal.length === 7) dateVal += '-01';
+
+                tr.innerHTML = `
+                    <td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferTkPlan('${row.id}', this.checked)"></td>
+                    <td><input type="date" class="user-input text-center-input" value="${dateVal}" onchange="updateTkRow('${row.id}', 'monthStr', this.value)"></td>
+                    <td><input type="text" class="user-input text-center" value="${formatNumber(row.target)}" onfocus="this.select()" onchange="updateTkRow('${row.id}', 'target', this.value)"></td>
+                    <td><input type="number" class="user-input text-center-input" value="${row.term}" placeholder="Nhập kỳ hạn..." onchange="updateTkRow('${row.id}', 'term', this.value)"></td>
+                    <td class="text-center">
+                        <button class="action-btn" onclick="removeTkRow('${row.id}')">Xóa</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Gọi render luôn cho section Quản lý TK
+            renderTkAccounts();
+        }
+
+        function toggleTransferTkPlan(id, isChecked) {
+            appData.transferred.tkPlan[id] = isChecked;
+            let newAccId = null;
+
+            // Tự động tạo dòng ở Quản lý TK khi check Transfer
+            if (isChecked) {
+                const plan = appData.tkData.find(r => r.id === id);
+                if (plan) {
+                    let defaultTerm = parseInt(plan.term) || 12;
+                    let dateVal = plan.monthStr;
+                    if (dateVal && dateVal.length === 7) dateVal += '-01'; // Tương thích data cũ
+
+                    newAccId = generateId(); // Lưu lại ID mới sinh
+                    appData.tkAccounts.push({
+                        id: newAccId,
+                        capital: plan.target || 0,
+                        rate: 0,
+                        start: dateVal,
+                        term: defaultTerm,
+                        end: '',
+                        isLaiThang: false,
+                        note: 'Transfer từ Kế Hoạch'
+                    });
+                }
+            }
+
+            renderTkTab(); // Nó tự động gọi renderTkAccounts bên trong
+
+            // Cuộn đến dòng mới vừa sinh ra ở bảng dưới
+            if (isChecked && newAccId) {
+                scrollToRow(`row_tk_acc_${newAccId}`);
+            }
+        }
+
+        // --- QUẢN LÝ TÀI KHOẢN (TK) ---
+        function renderTkAccounts() {
+            const tbody = document.getElementById('tk_accounts_body');
+            tbody.innerHTML = '';
+
+            let tongVon = 0;
+            let tongLai = 0;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            // Tự động tính "KẾT THÚC" và sắp xếp theo ngày kết thúc tăng dần
+            appData.tkAccounts.forEach(acc => {
+                acc._sortValue = Infinity; // Mặc định đẩy xuống cuối nếu không có ngày kết thúc
+                if (acc.start && acc.term) {
+                    const startD = new Date(acc.start);
+                    if (!isNaN(startD)) {
+                        const endD = new Date(startD);
+                        endD.setUTCMonth(endD.getUTCMonth() + parseInt(acc.term));
+                        acc.end = endD.toLocaleDateString('vi-VN'); // Giữ nguyên để hiển thị giao diện
+                        acc._sortValue = endD.getTime(); // Lưu timestamp ẩn để sort chính xác
+                    }
+                }
+            });
+            // Sắp xếp chuẩn xác thông qua số timestamp tăng dần
+            appData.tkAccounts.sort((a, b) => a._sortValue - b._sortValue);
+
+            appData.tkAccounts.forEach(acc => {
+                tongVon += acc.capital;
+
+                let laiTamTinh = 0;
+                let isExpired = false;
+
+                if (acc.start && acc.term) {
+                    const startD = new Date(acc.start);
+                    if (!isNaN(startD)) {
+                        const actualEndD = new Date(startD);
+                        actualEndD.setUTCMonth(actualEndD.getUTCMonth() + parseInt(acc.term));
+                        actualEndD.setHours(0, 0, 0, 0);
+                        if (today >= actualEndD) {
+                            isExpired = true;
+                        }
+                    }
+                }
+
+                if (acc.start && acc.capital > 0 && acc.rate > 0) {
+                    const startD = new Date(acc.start);
+                    if (!isNaN(startD) && today > startD) {
+                        let calcDate = today;
+
+                        // Tính chính xác ngày kết thúc để đối chiếu
+                        const actualEndD = new Date(startD);
+                        actualEndD.setUTCMonth(actualEndD.getUTCMonth() + parseInt(acc.term));
+                        actualEndD.setHours(0, 0, 0, 0);
+
+                        // Nếu ngày hiện tại lớn hơn hoặc bằng ngày kết thúc -> Ngưng tính lãi
+                        if (today >= actualEndD) {
+                            calcDate = actualEndD;
+                        }
+
+                        const diffTime = calcDate - startD;
+                        const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
+                        laiTamTinh = (acc.capital * (acc.rate / 100) / 365) * days;
+                    }
+                }
+
+                // Chỉ cộng dồn nếu KHÔNG check Lãi Tháng
+                if (!acc.isLaiThang) {
+                    tongLai += laiTamTinh;
+                }
+
+                const tr = document.createElement('tr');
+                tr.id = `row_tk_acc_${acc.id}`;
+                if (appData.isMergingTk && appData.mergeSelections[acc.id]) {
+                    tr.style.backgroundColor = '#fff9c4'; // Highlight dòng được chọn để merge
+                } else if (isExpired) {
+                    tr.classList.add('row-expired'); // Highlight dòng Đáo Hạn
+                }
+
+                let mergeColHtml = '';
+                if (appData.isMergingTk) {
+                    const checked = appData.mergeSelections[acc.id] ? 'checked' : '';
+                    mergeColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${checked} onchange="toggleMergeSelect('${acc.id}', this.checked)"></td>`;
+                }
+
+                tr.innerHTML = `
+                    ${mergeColHtml}
+                    <td><input type="text" class="user-input text-center" value="${formatNumber(acc.capital)}" onfocus="this.select()" onchange="updateTkAccountRow('${acc.id}', 'capital', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td><input type="number" step="0.1" class="user-input text-center-input" value="${acc.rate}" onchange="updateTkAccountRow('${acc.id}', 'rate', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td><input type="date" class="user-input text-center-input" value="${acc.start}" onchange="updateTkAccountRow('${acc.id}', 'start', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td><input type="number" class="user-input text-center-input" value="${acc.term}" onchange="updateTkAccountRow('${acc.id}', 'term', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td class="text-center" style="font-weight: bold; color: #555;">${acc.end || '---'}</td>
+                    <td class="text-center" style="color: #1976D2; font-weight: bold;">${formatNumber(laiTamTinh)}</td>
+                    <td><input type="text" class="user-input text-left-input" value="${acc.note}" onchange="updateTkAccountRow('${acc.id}', 'note', this.value)" style="font-weight: normal; color: #333;" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td class="text-center"><input type="checkbox" class="chk-box" ${acc.isLaiThang ? 'checked' : ''} onchange="updateTkAccountRow('${acc.id}', 'isLaiThang', this.checked)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td class="text-center">
+                        <button class="action-btn" onclick="removeTkAccountRow('${acc.id}')" ${appData.isMergingTk ? 'disabled' : ''}>Xóa</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('tk_acc_summary').innerHTML = `<span class="tk-summary-item">TỔNG VỐN: ${formatNumber(tongVon)}</span><span class="tk-summary-item">TỔNG LÃI TẠM TÍNH ĐẾN HIỆN TẠI: ${formatNumber(tongLai)}</span><span class="tk-summary-item">SỐ LƯỢNG SỔ TK: ${appData.tkAccounts.length}</span>`;
+
+            // Toggle UI Merge
+            document.getElementById('th_merge_tk').style.display = appData.isMergingTk ? 'table-cell' : 'none';
+            const controls = document.getElementById('tk_merge_controls');
+            if (appData.isMergingTk) {
+                controls.innerHTML = `
+                    <button class="done-btn" onclick="finishMergeTkAccounts()">Done</button>
+                    <button class="cancel-btn" onclick="cancelMergeTkAccounts()">Cancel</button>
+                `;
+            } else {
+                controls.innerHTML = `<button class="merge-btn" onclick="startMergeTkAccounts()" id="btn_merge_tk">Merger</button>`;
+            }
+        }
+
+        function addTkAccountRow() {
+            let newId = generateId();
+            let newData = { id: newId, capital: 0, rate: 0, start: '', term: 12, end: '', isLaiThang: false, note: '' };
+            if (appData.tkAccounts.length > 0) {
+                const last = appData.tkAccounts[appData.tkAccounts.length - 1]; // Sao chép dòng cuối
+                newData = { ...last, id: newId, isLaiThang: false };
+            }
+            appData.tkAccounts.push(newData);
+            renderTkAccounts();
+            scrollToRow(`row_tk_acc_${newId}`);
+        }
+
+        function updateTkAccountRow(id, field, value) {
+            const acc = appData.tkAccounts.find(a => a.id === id);
+            if (acc) {
+                if (field === 'capital') acc.capital = parseFormattedNumber(value);
+                else if (field === 'rate' || field === 'term') acc[field] = parseFloat(value) || 0;
+                else if (field === 'isLaiThang') acc[field] = value; // Cập nhật checkbox
+                else acc[field] = value;
+                renderTkAccounts();
+
+                // Nếu update Ngày bắt đầu hoặc Kỳ hạn làm thay đổi vị trí -> Cuộn theo
+                if (field === 'start' || field === 'term') {
+                    scrollToRow(`row_tk_acc_${id}`);
+                }
+            }
+        }
+
+        function removeTkAccountRow(id) {
+            appData.tkAccounts = appData.tkAccounts.filter(a => a.id !== id);
+            renderTkAccounts();
+        }
+
+        function startMergeTkAccounts() {
+            appData.isMergingTk = true;
+            appData.mergeSelections = {};
+            renderTkAccounts();
+        }
+
+        function cancelMergeTkAccounts() {
+            appData.isMergingTk = false;
+            appData.mergeSelections = {};
+            renderTkAccounts();
+        }
+
+        function toggleMergeSelect(id, isChecked) {
+            appData.mergeSelections[id] = isChecked;
+            renderTkAccounts();
+        }
+
+        function finishMergeTkAccounts() {
+            const selectedIds = Object.keys(appData.mergeSelections).filter(id => appData.mergeSelections[id]);
+            if (selectedIds.length === 0) {
+                alert("Vui lòng chọn ít nhất 1 dòng để Merger!");
+                return;
+            }
+
+            let totalCap = 0;
+            let totalLai = 0;
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            const todayStr = `${year}-${month}-${day}`;
+            today.setHours(0, 0, 0, 0);
+
+            let firstSelectedAcc = null;
+
+            selectedIds.forEach(id => {
+                const acc = appData.tkAccounts.find(a => a.id === id);
+                if (acc) {
+                    if (!firstSelectedAcc) firstSelectedAcc = acc;
+                    totalCap += acc.capital;
+                    // Tính lãi tạm tính
+                    if (acc.start && acc.capital > 0 && acc.rate > 0) {
+                        const startD = new Date(acc.start);
+                        if (!isNaN(startD) && today > startD) {
+                            let calcDate = today;
+
+                            // Tính chính xác ngày kết thúc để đối chiếu
+                            const actualEndD = new Date(startD);
+                            actualEndD.setUTCMonth(actualEndD.getUTCMonth() + parseInt(acc.term));
+                            actualEndD.setHours(0, 0, 0, 0);
+
+                            // Nếu ngày hiện tại lớn hơn hoặc bằng ngày kết thúc -> Ngưng tính lãi
+                            if (today >= actualEndD) {
+                                calcDate = actualEndD;
+                            }
+
+                            const diffTime = calcDate - startD;
+                            const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
+                            if (!acc.isLaiThang) {
+                                totalLai += (acc.capital * (acc.rate / 100) / 365) * days;
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Xóa các dòng đã chọn
+            appData.tkAccounts = appData.tkAccounts.filter(a => !selectedIds.includes(a.id));
+
+            // Thêm dòng gộp mới
+            const newCap = totalCap + totalLai;
+            const newId = generateId();
+            appData.tkAccounts.push({
+                id: newId,
+                capital: newCap,
+                rate: firstSelectedAcc ? firstSelectedAcc.rate : 0,
+                start: todayStr, // Bắt đầu từ hôm nay
+                term: firstSelectedAcc ? firstSelectedAcc.term : 12,
+                end: '',
+                note: `Đã Merger tháng ${month}/${year}`
+            });
+
+            appData.isMergingTk = false;
+            appData.mergeSelections = {};
+            renderTkAccounts();
+            scrollToRow(`row_tk_acc_${newId}`);
+        }
+
+        function addTkRow() {
+            let nextDateStr = getDateStr(new Date());
+            let lastTarget = 0; let lastTerm = '';
+
+            if (appData.tkData.length > 0) {
+                const last = appData.tkData[appData.tkData.length - 1];
+                lastTarget = last.target; lastTerm = last.term;
+                if (last.monthStr) {
+                    let dStr = last.monthStr;
+                    if (dStr.length === 7) dStr += '-01';
+                    const d = new Date(dStr);
+                    if (!isNaN(d)) {
+                        d.setMonth(d.getMonth() + 1);
+                        nextDateStr = getDateStr(d);
+                    }
+                }
+            }
+
+            appData.tkData.push({ id: generateId(), monthStr: nextDateStr, target: lastTarget, term: lastTerm });
+            renderTkTab();
+        }
+
+        function updateTkRow(id, field, value) {
+            const row = appData.tkData.find(r => r.id === id);
+            if (row) {
+                if (field === 'target') row.target = parseFormattedNumber(value);
+                else row[field] = value;
+                renderTkTab();
+
+                // Nếu update Ngày tháng làm thay đổi vị trí -> Cuộn theo
+                if (field === 'monthStr') {
+                    scrollToRow(`row_tk_plan_${id}`);
+                }
+            }
+        }
+
+        function removeTkRow(id) {
+            appData.tkData = appData.tkData.filter(r => r.id !== id);
+            renderTkTab();
+        }
+
+        function getTkTargetForMonth(monthStr) {
+            let total = 0;
+            appData.tkData.forEach(row => {
+                // Cắt lấy 7 ký tự đầu (YYYY-MM) của chuỗi Ngày để map chính xác vào Bảng Thu Chi
+                if (row.monthStr && row.monthStr.substring(0, 7) === monthStr) {
+                    total += row.target;
+                }
+            });
+            return total;
+        }
+
+        // --- CHI PHÍ CỐ ĐỊNH LOGIC (THU CHI TAB) ---
+        function updateGlobalIncome(val) {
+            appData.tongDauVao = parseFormattedNumber(val);
+            document.getElementById('global_income').value = formatNumber(appData.tongDauVao);
+            renderSummary();
+        }
+
+        function updateAutoRowSetting(settingId, field, value) {
+            if (!appData.autoRowSettings[settingId]) {
+                appData.autoRowSettings[settingId] = { isCum: true, type: '-' }; // Default values
+            }
+            appData.autoRowSettings[settingId][field] = value;
+            renderFixedCostsSection();
+            renderSummary();
+        }
+
+        function renderFixedCostsSection() {
+            document.getElementById('global_income').value = formatNumber(appData.tongDauVao);
+            const tbody = document.getElementById('fixed_costs_tbody');
+            tbody.innerHTML = '';
+
+            appData.fixedCosts.forEach(cost => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><input type="text" class="user-input text-left-input" value="${cost.name}" onchange="updateFixedCost('${cost.id}', 'name', this.value)"></td>
+                    <td><input type="text" class="user-input text-center" value="${formatNumber(cost.amount)}" onfocus="this.select()" onchange="updateFixedCost('${cost.id}', 'amount', this.value)"></td>
+                    <td class="text-center"><input type="checkbox" class="chk-box" ${cost.isCum ? 'checked' : ''} onchange="updateFixedCost('${cost.id}', 'isCum', this.checked)"></td>
+                    <td>
+                        <select class="user-input" onchange="updateFixedCost('${cost.id}', 'type', this.value)">
+                            <option value="-" ${cost.type === '-' ? 'selected' : ''}>[-] Trừ vốn</option>
+                            <option value="+" ${cost.type === '+' ? 'selected' : ''}>[+] Cộng vốn</option>
+                            <option value="!" ${cost.type === '!' ? 'selected' : ''}>[!] Chỉ tham khảo</option>
+                        </select>
+                    </td>
+                    <td class="text-center"><button class="action-btn" onclick="removeFixedCost('${cost.id}')">Xóa</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            const currentMonthStr = getMonthStr(new Date());
+
+            // Render Auto Row for TK
+            const tkTarget = getTkTargetForMonth(currentMonthStr);
+            if (tkTarget > 0) {
+                let sId = 'tk';
+                let isC = appData.autoRowSettings[sId]?.isCum !== undefined ? appData.autoRowSettings[sId].isCum : true;
+                let typ = appData.autoRowSettings[sId]?.type || '-';
+                const tr = document.createElement('tr');
+                tr.className = 'auto-row';
+                tr.innerHTML = `
+                    <td><input type="text" class="user-input text-left-input readonly-text" value="TK HD"></td>
+                    <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(tkTarget)}"></td>
+                    <td class="text-center"><input type="checkbox" class="chk-box" ${isC ? 'checked' : ''} onchange="updateAutoRowSetting('${sId}', 'isCum', this.checked)"></td>
+                    <td>
+                        <select class="user-input" onchange="updateAutoRowSetting('${sId}', 'type', this.value)">
+                            <option value="-" ${typ === '-' ? 'selected' : ''}>[-] Trừ vốn</option>
+                            <option value="+" ${typ === '+' ? 'selected' : ''}>[+] Cộng vốn</option>
+                            <option value="!" ${typ === '!' ? 'selected' : ''}>[!] Chỉ tham khảo</option>
+                        </select>
+                    </td>
+                    <td class="text-center"><i>(T${currentMonthStr.split('-')[1]})</i></td>
+                `;
+                tbody.appendChild(tr);
+            }
+
+            // Render Auto Row for Sổ
+            activeSoTabs.forEach(tabId => {
+                if (appData.soData[tabId].isFixedCost !== false) {
+                    const interest = calculateSoInterestForMonth(tabId, currentMonthStr);
+                    if (interest > 0) {
+                        const name = appData.soData[tabId].name;
+                        let sId = `so_${tabId}`;
+                        let isC = appData.autoRowSettings[sId]?.isCum !== undefined ? appData.autoRowSettings[sId].isCum : true;
+                        let typ = appData.autoRowSettings[sId]?.type || '-';
+
+                        let splits = appData.soSplits[tabId] || [];
+                        let hasSplits = splits.length > 0;
+
+                        const tr = document.createElement('tr');
+                        tr.className = 'auto-row';
+
+                        if (hasSplits) {
+                            tr.innerHTML = `
+                                <td><input type="text" class="user-input text-left-input readonly-text" value="${name}"></td>
+                                <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(interest)}"></td>
+                                <td colspan="2" class="text-center" style="color: #666; font-style: italic;">(Đã tách lợi tức)</td>
+                                <td class="text-center"><button class="split-btn" onclick="openSplitModal('${tabId}')">✂ Split</button></td>
+                            `;
+                            tbody.appendChild(tr);
+
+                            let totalPercent = 0;
+                            let calculatedSplits = getCalculatedSplits(interest, splits); // Gọi Helper
+
+                            splits.forEach((sp, spIdx) => {
+                                totalPercent += sp.percent;
+                                let splitId = `so_${tabId}_split_${sp.id}`;
+                                let spIsC = appData.autoRowSettings[splitId]?.isCum !== undefined ? appData.autoRowSettings[splitId].isCum : true;
+                                let spTyp = appData.autoRowSettings[splitId]?.type || '-';
+                                let spInterest = calculatedSplits.parts[spIdx]; // Dùng số đã bù trừ
+
+                                const spTr = document.createElement('tr');
+                                spTr.className = 'auto-row';
+                                spTr.innerHTML = `
+                                    <td><input type="text" class="user-input text-left-input readonly-text" value="&nbsp;&nbsp;↳ ${sp.name}"></td>
+                                    <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(spInterest)}"></td>
+                                    <td class="text-center"><input type="checkbox" class="chk-box" ${spIsC ? 'checked' : ''} onchange="updateAutoRowSetting('${splitId}', 'isCum', this.checked)"></td>
+                                    <td>
+                                        <select class="user-input" onchange="updateAutoRowSetting('${splitId}', 'type', this.value)">
+                                            <option value="-" ${spTyp === '-' ? 'selected' : ''}>[-] Trừ vốn</option>
+                                            <option value="+" ${spTyp === '+' ? 'selected' : ''}>[+] Cộng vốn</option>
+                                            <option value="!" ${spTyp === '!' ? 'selected' : ''}>[!] Chỉ tham khảo</option>
+                                        </select>
+                                    </td>
+                                    <td class="text-center"></td>
+                                `;
+                                tbody.appendChild(spTr);
+                            });
+
+                            if (totalPercent < 100) {
+                                let remainId = `so_${tabId}_split_remain`;
+                                let rmIsC = appData.autoRowSettings[remainId]?.isCum !== undefined ? appData.autoRowSettings[remainId].isCum : true;
+                                let rmTyp = appData.autoRowSettings[remainId]?.type || '-';
+                                let rmInterest = calculatedSplits.remain; // Dùng số Còn lại đã bù trừ
+
+                                const rmTr = document.createElement('tr');
+                                rmTr.className = 'auto-row';
+                                rmTr.innerHTML = `
+                                    <td><input type="text" class="user-input text-left-input readonly-text" value="&nbsp;&nbsp;↳ Còn lại"></td>
+                                    <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(rmInterest)}"></td>
+                                    <td class="text-center"><input type="checkbox" class="chk-box" ${rmIsC ? 'checked' : ''} onchange="updateAutoRowSetting('${remainId}', 'isCum', this.checked)"></td>
+                                    <td>
+                                        <select class="user-input" onchange="updateAutoRowSetting('${remainId}', 'type', this.value)">
+                                            <option value="-" ${rmTyp === '-' ? 'selected' : ''}>[-] Trừ vốn</option>
+                                            <option value="+" ${rmTyp === '+' ? 'selected' : ''}>[+] Cộng vốn</option>
+                                            <option value="!" ${rmTyp === '!' ? 'selected' : ''}>[!] Chỉ tham khảo</option>
+                                        </select>
+                                    </td>
+                                    <td class="text-center"></td>
+                                `;
+                                tbody.appendChild(rmTr);
+                            }
+
+                        } else {
+                            tr.innerHTML = `
+                                <td><input type="text" class="user-input text-left-input readonly-text" value="${name}"></td>
+                                <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(interest)}"></td>
+                                <td class="text-center"><input type="checkbox" class="chk-box" ${isC ? 'checked' : ''} onchange="updateAutoRowSetting('${sId}', 'isCum', this.checked)"></td>
+                                <td>
+                                    <select class="user-input" onchange="updateAutoRowSetting('${sId}', 'type', this.value)">
+                                        <option value="-" ${typ === '-' ? 'selected' : ''}>[-] Trừ vốn</option>
+                                        <option value="+" ${typ === '+' ? 'selected' : ''}>[+] Cộng vốn</option>
+                                        <option value="!" ${typ === '!' ? 'selected' : ''}>[!] Chỉ tham khảo</option>
+                                    </select>
+                                </td>
+                                <td class="text-center"><button class="split-btn" onclick="openSplitModal('${tabId}')">✂ Split</button></td>
+                            `;
+                            tbody.appendChild(tr);
+                        }
+                    }
+                }
+            });
+        }
+
+        function addFixedCostRow() {
+            appData.fixedCosts.push({ id: generateId(), name: 'Chi phí mới', amount: 0, isCum: false, type: '-' });
+            renderFixedCostsSection(); renderSummary();
+        }
+
+        function updateFixedCost(id, field, value) {
+            const cost = appData.fixedCosts.find(c => c.id === id);
+            if (cost) {
+                if (field === 'amount') cost.amount = parseFormattedNumber(value);
+                else cost[field] = value;
+                renderFixedCostsSection(); renderSummary();
+            }
+        }
+
+        function removeFixedCost(id) {
+            appData.fixedCosts = appData.fixedCosts.filter(c => c.id !== id);
+            renderFixedCostsSection(); renderSummary();
+        }
+
+        // --- SPLIT MODAL LOGIC ---
+        function openSplitModal(tabId) {
+            let milestones = getSoMilestones(tabId);
+            let previewAmount = 0;
+            if (milestones.length > 0) previewAmount = milestones[0].roundedInterest;
+
+            currentSplitTabId = tabId;
+            currentSplitPreviewAmount = previewAmount;
+            currentSplitDataTemp = JSON.parse(JSON.stringify(appData.soSplits[tabId] || []));
+
+            document.getElementById('split_modal_title').innerText = `TÁCH LỢI TỨC: ${appData.soData[tabId].name}`;
+            document.getElementById('split_modal').style.display = 'flex';
+            renderSplitModalBody();
+        }
+
+        function closeSplitModal() {
+            document.getElementById('split_modal').style.display = 'none';
+        }
+
+        // --- LOGIC LÀM TRÒN & BÙ TRỪ SPLIT ---
+        function getCalculatedSplits(totalInterest, splitsData) {
+            if (!totalInterest || totalInterest <= 0) return { parts: [], remain: 0 };
+
+            let totalPercent = 0;
+            let rawParts = [];
+
+            // 1. Tính số thô và làm tròn cơ bản
+            splitsData.forEach((sp, idx) => {
+                totalPercent += sp.percent;
+                let fee = sp.fee || 0;
+                let rawAmount = (totalInterest * sp.percent) / 100 - fee;
+                let roundedAmount = Math.round(rawAmount / 1000) * 1000;
+                rawParts.push({ index: idx, isRemain: false, raw: rawAmount, rounded: roundedAmount });
+            });
+
+            // 2. Xử lý phần "Còn lại"
+            if (totalPercent < 100) {
+                let remainRaw = (totalInterest * (100 - totalPercent)) / 100;
+                let remainRounded = Math.round(remainRaw / 1000) * 1000;
+                rawParts.push({ index: -1, isRemain: true, raw: remainRaw, rounded: remainRounded });
+            }
+
+            // 3. Tính độ lệch và bù trừ vào phần NHỎ NHẤT
+            if (rawParts.length > 0) {
+                let sumRaw = rawParts.reduce((sum, p) => sum + p.raw, 0);
+                let sumRounded = rawParts.reduce((sum, p) => sum + p.rounded, 0);
+
+                // Độ lệch giữa Tổng gốc và Tổng sau khi làm tròn
+                let diff = Math.round(sumRaw) - sumRounded;
+
+                if (diff !== 0) {
+                    let minIndex = 0;
+                    let minVal = Infinity;
+                    rawParts.forEach((p, i) => {
+                        if (p.rounded < minVal) {
+                            minVal = p.rounded;
+                            minIndex = i;
+                        }
+                    });
+                    // Nhồi tiền chênh lệch vào phần có giá trị nhỏ nhất
+                    rawParts[minIndex].rounded += diff;
+                }
+            }
+
+            // 4. Trả về format dễ map dữ liệu
+            let resultParts = [];
+            let resultRemain = 0;
+            rawParts.forEach(p => {
+                if (p.isRemain) resultRemain = p.rounded;
+                else resultParts[p.index] = p.rounded;
+            });
+
+            return { parts: resultParts, remain: resultRemain };
+        }
+
+        function renderSplitModalBody() {
+            const tbody = document.getElementById('split_modal_body');
+            tbody.innerHTML = '';
+            let calculatedPreview = getCalculatedSplits(currentSplitPreviewAmount, currentSplitDataTemp);
+            currentSplitDataTemp.forEach((sp, idx) => {
+                let fee = sp.fee || 0;
+                let amount = calculatedPreview.parts[idx];
+                tbody.innerHTML += `
+                    <tr>
+                        <td><input type="text" class="user-input text-left-input" value="${sp.name}" onchange="updateSplitTemp(${idx}, 'name', this.value)"></td>
+                        <td><input type="number" step="0.1" class="user-input text-center-input" value="${sp.percent}" onchange="updateSplitTemp(${idx}, 'percent', this.value)"></td>
+                        <td><input type="text" class="user-input text-center" value="${formatNumber(fee)}" onfocus="this.select()" onchange="updateSplitTemp(${idx}, 'fee', this.value)"></td>
+                        <td class="text-center" style="font-weight:bold; color:#1565c0; padding-right:10px;">${formatNumber(amount)}</td>
+                        <td class="text-center"><button class="action-btn" onclick="removeSplitTempRow(${idx})">Xóa</button></td>
+                    </tr>
+                `;
+            });
+        }
+
+        function addSplitTempRow() {
+            currentSplitDataTemp.push({ id: generateId(), name: 'Mục tách mới', percent: 0, fee: 0 });
+            renderSplitModalBody();
+        }
+
+        function updateSplitTemp(idx, field, val) {
+            if (field === 'percent') currentSplitDataTemp[idx].percent = parseFloat(val) || 0;
+            else if (field === 'fee') currentSplitDataTemp[idx].fee = parseFormattedNumber(val) || 0;
+            else currentSplitDataTemp[idx].name = val;
+            renderSplitModalBody();
+        }
+
+        function removeSplitTempRow(idx) {
+            currentSplitDataTemp.splice(idx, 1);
+            renderSplitModalBody();
+        }
+
+        function saveSplitModal() {
+            let total = currentSplitDataTemp.reduce((sum, sp) => sum + sp.percent, 0);
+            if (total > 100) {
+                alert("Tổng tỷ lệ không được vượt quá 100%!");
+                return;
+            }
+            if (currentSplitDataTemp.length > 0) {
+                appData.soSplits[currentSplitTabId] = currentSplitDataTemp;
+            } else {
+                delete appData.soSplits[currentSplitTabId];
+            }
+            closeSplitModal();
+            renderFixedCostsSection();
+            renderSummary();
+        }
+
+        // --- TỔNG KẾT LOGIC (MATRIX) ---
+        function getAllDistinctCosts() {
+            let list = [];
+            appData.fixedCosts.forEach(c => {
+                list.push({ isDynamic: false, id: c.id, name: c.name, type: c.type, isCum: c.isCum, staticAmount: c.amount, monthlyValues: c.monthlyValues || {} });
+            });
+
+            let hasTk = appData.tkData.some(t => t.target > 0);
+            if (hasTk) {
+                let isC = appData.autoRowSettings['tk']?.isCum !== undefined ? appData.autoRowSettings['tk'].isCum : true;
+                let typ = appData.autoRowSettings['tk']?.type || '-';
+                list.push({ isDynamic: true, dynamicSource: 'tk', name: 'TK HD', type: typ, isCum: isC });
+            }
+
+            activeSoTabs.forEach(tabId => {
+                if (appData.soData[tabId].capital > 0 && appData.soData[tabId].isFixedCost !== false) {
+                    let sId = `so_${tabId}`;
+                    let isC = appData.autoRowSettings[sId]?.isCum !== undefined ? appData.autoRowSettings[sId].isCum : true;
+                    let typ = appData.autoRowSettings[sId]?.type || '-';
+
+                    let splits = appData.soSplits[tabId] || [];
+                    if (splits.length > 0) {
+                        let totalPercent = 0;
+                        splits.forEach(sp => {
+                            totalPercent += sp.percent;
+                            let splitId = `so_${tabId}_split_${sp.id}`;
+                            let spIsC = appData.autoRowSettings[splitId]?.isCum !== undefined ? appData.autoRowSettings[splitId].isCum : true;
+                            let spTyp = appData.autoRowSettings[splitId]?.type || '-';
+
+                            list.push({ isDynamic: true, dynamicSource: 'so_split', tabId: tabId, splitIndex: splits.indexOf(sp), percent: sp.percent, fee: sp.fee || 0, name: `${sp.name}`, type: spTyp, isCum: spIsC });
+                        });
+                        if (totalPercent < 100) {
+                            let remainId = `so_${tabId}_split_remain`;
+                            let rmIsC = appData.autoRowSettings[remainId]?.isCum !== undefined ? appData.autoRowSettings[remainId].isCum : true;
+                            let rmTyp = appData.autoRowSettings[remainId]?.type || '-';
+
+                            // Tạo mục còn lại
+                            list.push({ isDynamic: true, dynamicSource: 'so_split_remain', tabId: tabId, percent: 100 - totalPercent, name: `${appData.soData[tabId].name} (Còn lại)`, type: rmTyp, isCum: rmIsC });
+                        }
+                    } else {
+                        list.push({ isDynamic: true, dynamicSource: 'so', tabId: tabId, name: `${appData.soData[tabId].name}`, type: typ, isCum: isC });
+                    }
+                }
+            });
+
+            return list;
+        }
+
+        function getCostValue(costObj, monthStr) {
+            if (!costObj.isDynamic) {
+                return (costObj.monthlyValues && costObj.monthlyValues[monthStr] !== undefined)
+                    ? costObj.monthlyValues[monthStr]
+                    : costObj.staticAmount;
+            }
+            if (costObj.dynamicSource === 'tk') return getTkTargetForMonth(monthStr);
+            if (costObj.dynamicSource === 'so') return calculateSoInterestForMonth(costObj.tabId, monthStr);
+            if (costObj.dynamicSource === 'so_split') {
+                let totalInt = calculateSoInterestForMonth(costObj.tabId, monthStr);
+                let calculated = getCalculatedSplits(totalInt, appData.soSplits[costObj.tabId] || []);
+                return calculated.parts[costObj.splitIndex];
+            }
+            if (costObj.dynamicSource === 'so_split_remain') {
+                let totalInt = calculateSoInterestForMonth(costObj.tabId, monthStr);
+                let calculated = getCalculatedSplits(totalInt, appData.soSplits[costObj.tabId] || []);
+                return calculated.remain;
+            }
+            return 0;
+        }
+
+        function updateManualDeficit(monthStr, val) {
+            appData.manualDeficit[monthStr] = parseFormattedNumber(val);
+            renderSummary();
+        }
+
+        function updateManualNav(monthStr, val) {
+            let parsed = parseFormattedNumber(val);
+            if (val.trim() === '' || isNaN(parsed)) delete appData.manualNav[monthStr];
+            else appData.manualNav[monthStr] = parsed;
+            renderSummary();
+        }
+
+        function updateManualThieuDau(monthStr, val) {
+            let parsed = parseFormattedNumber(val);
+            if (val.trim() === '' || isNaN(parsed)) delete appData.manualThieuDau[monthStr];
+            else appData.manualThieuDau[monthStr] = parsed;
+            renderSummary();
+        }
+
+        // --- LOGIC GHI CHÚ BẢNG TỔNG KẾT ---
+        function toggleSummaryNote(event) {
+            event.stopPropagation();
+            const wrapper = document.getElementById('summary_note_wrapper');
+            wrapper.classList.toggle('show');
+            if (wrapper.classList.contains('show')) {
+                document.getElementById('summary_note_input').value = appData.summaryNote || '';
+                document.getElementById('summary_note_input').focus();
+            }
+        }
+
+        function updateSummaryNote(val) {
+            appData.summaryNote = val;
+        }
+
+        // Tự động đóng tooltip khi click ra ngoài
+        document.addEventListener('click', function (event) {
+            const wrapper = document.getElementById('summary_note_wrapper');
+            if (wrapper && wrapper.classList.contains('show')) {
+                wrapper.classList.remove('show');
+            }
+        });
+
+        // --- LOGIC CHỈNH SỬA CHI PHÍ CỐ ĐỊNH THEO THÁNG ---
+        function updateFixedCostMonthly(costId, monthStr, value) {
+            const cost = appData.fixedCosts.find(c => c.id === costId);
+            if (cost) {
+                if (!cost.monthlyValues) cost.monthlyValues = {};
+                let parsed = parseFormattedNumber(value);
+                if (value.trim() === '' || isNaN(parsed)) {
+                    delete cost.monthlyValues[monthStr]; // Trở về mức giá mặc định nếu để trống
+                } else {
+                    cost.monthlyValues[monthStr] = parsed;
+                }
+                renderSummary();
+            }
+        }
+
+        function renderSummary() {
+            const viewMode = parseInt(document.getElementById('view_filter').value);
+            const currentD = new Date();
+
+            let baseD = new Date(currentD.getFullYear(), currentD.getMonth() - 1, 1);
+            let monthsToCalc = [];
+            for (let i = 0; i < 12; i++) {
+                monthsToCalc.push(getMonthStr(baseD));
+                baseD.setMonth(baseD.getMonth() + 1);
+            }
+
+            let monthsToRender = [];
+            if (viewMode === 1) monthsToRender.push(getMonthStr(currentD));
+            else monthsToRender = monthsToCalc;
+
+            const thRow = document.getElementById('summary_th_row');
+            thRow.innerHTML = '<th>Hạng mục</th>';
+            monthsToRender.forEach(mStr => {
+                thRow.innerHTML += `<th>${formatDisplayMonth(mStr)}</th>`;
+            });
+
+            const allCosts = getAllDistinctCosts();
+
+            let matrixData = {
+                rows1: [], row2SumChi: {}, rowSumThu: {}, row3ThieuDau: {},
+                row4ThieuCuoi: {}, row5Ton: {}, row6BeChuyen: {}, autoThieuDau: {}
+            };
+
+            allCosts.forEach((c, idx) => { matrixData.rows1[idx] = { name: c.name, type: c.type, vals: {} }; });
+
+            let previousTon = 0;
+
+            monthsToCalc.forEach((mStr) => {
+                let tongChi = 0; let tongThuPlus = 0; let beChuyen = 0;
+
+                allCosts.forEach((c, idx) => {
+                    const val = getCostValue(c, mStr);
+                    matrixData.rows1[idx].vals[mStr] = val;
+                    if (c.type === '-') tongChi += val;
+                    if (c.type === '+') tongThuPlus += val;
+                    if (c.isCum && c.type !== '!') beChuyen += val;
+                });
+
+                matrixData.row2SumChi[mStr] = tongChi;
+                matrixData.rowSumThu[mStr] = tongThuPlus;
+                matrixData.row6BeChuyen[mStr] = beChuyen;
+
+                let autoThieuDau = -previousTon; // Nếu Tồn > 0 thì Thiếu đầu < 0, Tồn < 0 thì Thiếu đầu > 0
+                matrixData.autoThieuDau[mStr] = autoThieuDau;
+
+                let thieuDau = autoThieuDau;
+                if (appData.manualThieuDau[mStr] !== undefined) {
+                    thieuDau = appData.manualThieuDau[mStr];
+                }
+                matrixData.row3ThieuDau[mStr] = thieuDau;
+
+                let thieuCuoi = appData.manualDeficit[mStr] || 0;
+                matrixData.row4ThieuCuoi[mStr] = thieuCuoi;
+
+                let activeNav = appData.manualNav[mStr] !== undefined ? appData.manualNav[mStr] : appData.tongDauVao;
+                let ton = (activeNav + tongThuPlus) - tongChi - thieuDau - thieuCuoi;
+                matrixData.row5Ton[mStr] = ton;
+
+                previousTon = ton;
+                lastCalculatedThieuDau = Object.assign({}, matrixData.row3ThieuDau);
+            });
+
+            const tbody = document.getElementById('summary_tb_row');
+            tbody.innerHTML = '';
+
+            // ROW 0: NAV
+            let tr0 = document.createElement('tr');
+            tr0.setAttribute('style', 'background:#e3f2fd;');
+            tr0.innerHTML = `<td><strong style="color:#1565c0;">Tổng đầu vào (NAV)</strong></td>`;
+            monthsToRender.forEach(mStr => {
+                let val = appData.manualNav[mStr] !== undefined ? appData.manualNav[mStr] : '';
+                let placeholderText = formatNumber(appData.tongDauVao);
+                tr0.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${placeholderText}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualNav('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#e3f2fd;"></td>`;
+            });
+            tbody.appendChild(tr0);
+
+            // ROWS 1: CHI PHÍ
+            allCosts.forEach((c, idx) => {
+                if (c.type === '!') return;
+                let tr = document.createElement('tr');
+                tr.innerHTML = `<td>${c.name} ${c.type === '+' ? '[+]' : ''}</td>`;
+                monthsToRender.forEach(mStr => {
+                    let tdVal = matrixData.rows1[idx].vals[mStr];
+                    if (!c.isDynamic) { // Render thẻ Input cho Chi phí cố định
+                        let actualInputVal = (c.monthlyValues && c.monthlyValues[mStr] !== undefined) ? c.monthlyValues[mStr] : '';
+                        tr.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(c.staticAmount)}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999;"></td>`;
+                    } else { // Text cho các nguồn tự động (TK, Sổ...)
+                        tr.innerHTML += `<td class="text-center">${formatNumber(tdVal)}</td>`;
+                    }
+                });
+                tbody.appendChild(tr);
+            });
+
+            let tr2 = document.createElement('tr');
+            tr2.className = 'total-row';
+            tr2.innerHTML = `<td>TỔNG CHI PHÍ (-)</td>`;
+            monthsToRender.forEach(mStr => {
+                tr2.innerHTML += `<td class="text-center" style="color:#b71c1c;">${formatNumber(matrixData.row2SumChi[mStr])}</td>`;
+            });
+            tbody.appendChild(tr2);
+
+            let tr3 = document.createElement('tr');
+            tr3.className = 'highlight-row';
+            tr3.innerHTML = `<td>Thiếu đầu tháng</td>`;
+            monthsToRender.forEach(mStr => {
+                let autoVal = matrixData.autoThieuDau[mStr];
+                let val = appData.manualThieuDau[mStr] !== undefined ? appData.manualThieuDau[mStr] : '';
+                tr3.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(autoVal)}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualThieuDau('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;"></td>`;
+            });
+            tbody.appendChild(tr3);
+
+            let tr4 = document.createElement('tr');
+            tr4.setAttribute('style', 'background:#fff3e0;');
+            tr4.innerHTML = `<td>Thiếu cuối tháng</td>`;
+            monthsToRender.forEach(mStr => {
+                let v = appData.manualDeficit[mStr] || 0;
+                tr4.innerHTML += `<td><input type="text" class="user-input text-center" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;" value="${formatNumber(v)}" onfocus="this.select()" onchange="updateManualDeficit('${mStr}', this.value)"></td>`;
+            });
+            tbody.appendChild(tr4);
+
+            let tr5 = document.createElement('tr');
+            tr5.className = 'ton-row';
+            tr5.innerHTML = `<td>TỒN</td>`;
+            monthsToRender.forEach(mStr => {
+                let ton = matrixData.row5Ton[mStr];
+                tr5.innerHTML += `<td class="text-center ${ton < 0 ? 'profit-neg' : 'profit-pos'}">${formatNumber(ton)}</td>`;
+            });
+            tbody.appendChild(tr5);
+
+            let tr6 = document.createElement('tr');
+            tr6.className = 'total-row';
+            tr6.innerHTML = `<td>Bé chuyển anh trước ngày 7</td>`;
+            monthsToRender.forEach(mStr => {
+                tr6.innerHTML += `<td class="text-center">${formatNumber(matrixData.row6BeChuyen[mStr])}</td>`;
+            });
+            tbody.appendChild(tr6);
+
+            allCosts.forEach((c, idx) => {
+                if (c.type !== '!') return;
+                let tr = document.createElement('tr');
+                tr.innerHTML = `<td>${c.name}</td>`;
+                monthsToRender.forEach(mStr => {
+                    let tdVal = matrixData.rows1[idx].vals[mStr];
+                    if (!c.isDynamic) {
+                        let actualInputVal = (c.monthlyValues && c.monthlyValues[mStr] !== undefined) ? c.monthlyValues[mStr] : '';
+                        tr.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(c.staticAmount)}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999; color:#777;"></td>`;
+                    } else {
+                        tr.innerHTML += `<td class="text-center" style="color:#777;">${formatNumber(tdVal)}</td>`;
+                    }
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- LƯU / NẠP DATA ---
+        function saveData() {
+            if (!appData.historicalSoInterest) appData.historicalSoInterest = {};
+            const currentD = new Date();
+            const prevD = new Date(currentD.getFullYear(), currentD.getMonth() - 1, 1);
+            const nextD = new Date(currentD.getFullYear(), currentD.getMonth() + 1, 1);
+
+            const currentMonthStr = getMonthStr(currentD);
+            const prevMonthStr = getMonthStr(prevD);
+            const nextMonthStr = getMonthStr(nextD);
+
+            const allowedMonths = [prevMonthStr, currentMonthStr, nextMonthStr]; // M-1, M, M+1
+
+            // 1. Chốt cứng Thiếu đầu tháng của M-1, M và M+1 vào data save
+            allowedMonths.forEach(mStr => {
+                if (lastCalculatedThieuDau[mStr] !== undefined) {
+                    appData.manualThieuDau[mStr] = lastCalculatedThieuDau[mStr];
+                }
+            });
+
+            // 2. Dọn rác (Garbage Collection): Chỉ giữ lại data của M-1, M, M+1
+            ['manualDeficit', 'manualThieuDau', 'manualNav'].forEach(field => {
+                if (appData[field]) {
+                    Object.keys(appData[field]).forEach(key => {
+                        if (!allowedMonths.includes(key)) {
+                            delete appData[field][key];
+                        }
+                    });
+                }
+            });
+
+            // 3. Dọn rác historicalSoInterest: Xóa sổ đã đóng, chỉ giữ 3 tháng (M-1, M, M+1) cho sổ còn sống
+            Object.keys(appData.historicalSoInterest).forEach(tabId => {
+                if (!activeSoTabs.includes(tabId)) {
+                    delete appData.historicalSoInterest[tabId];
+                } else {
+                    Object.keys(appData.historicalSoInterest[tabId]).forEach(monthStr => {
+                        if (!allowedMonths.includes(monthStr)) {
+                            delete appData.historicalSoInterest[tabId][monthStr];
+                        }
+                    });
+                }
+            });
+
+            // Ghi nhận snapshot historicalSoInterest cho 3 tháng được cho phép
+            activeSoTabs.forEach(tabId => {
+                if (!appData.historicalSoInterest[tabId]) appData.historicalSoInterest[tabId] = {};
+                const milestones = getSoMilestones(tabId);
+                milestones.forEach(m => {
+                    if (allowedMonths.includes(m.monthStr) && m.roundedInterest > 0) {
+                        appData.historicalSoInterest[tabId][m.monthStr] = m.roundedInterest;
+                    }
+                });
+            });
+
+            // 4. Dọn rác transferred.so: Xóa check của sổ đã đóng, xóa check của tháng không tồn tại trong sổ
+            if (appData.transferred && appData.transferred.so) {
+                Object.keys(appData.transferred.so).forEach(tabId => {
+                    if (!activeSoTabs.includes(tabId)) {
+                        delete appData.transferred.so[tabId];
+                    } else {
+                        const milestones = getSoMilestones(tabId);
+                        const validMonths = milestones.map(m => m.monthStr);
+                        Object.keys(appData.transferred.so[tabId]).forEach(monthStr => {
+                            if (!validMonths.includes(monthStr)) {
+                                delete appData.transferred.so[tabId][monthStr];
+                            }
+                        });
+                    }
+                });
+            }
+
+            // 5. Dọn rác transferred.tkPlan: Xóa trạng thái check của các dòng Kế hoạch TK đã bị xóa
+            if (appData.transferred && appData.transferred.tkPlan) {
+                const validTkIds = appData.tkData.map(tk => tk.id);
+                Object.keys(appData.transferred.tkPlan).forEach(planId => {
+                    if (!validTkIds.includes(planId)) {
+                        delete appData.transferred.tkPlan[planId];
+                    }
+                });
+            }
+
+            // Đóng gói và lưu JSON
+            const jsonStr = JSON.stringify(appData, null, 2);
+            const blob = new Blob([jsonStr], { type: "text/plain" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "quan_ly_thu_chi_data.json";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function triggerLoad() { document.getElementById('file_loader').click(); }
+
+        function loadData(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    restoreData(data);
+                } catch (err) { alert("Lỗi cấu trúc file: " + err); }
+                input.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function restoreData(data) {
+            if (data.tongDauVao !== undefined) appData.tongDauVao = data.tongDauVao;
+            if (data.fixedCosts) appData.fixedCosts = data.fixedCosts;
+            if (data.tkData) appData.tkData = data.tkData;
+            if (data.soData) appData.soData = data.soData;
+            if (data.manualDeficit) appData.manualDeficit = data.manualDeficit;
+
+            // Phục hồi setting Auto Row và Splits và Lịch sử
+            if (data.autoRowSettings) appData.autoRowSettings = data.autoRowSettings; else appData.autoRowSettings = {};
+            if (data.soSplits) appData.soSplits = data.soSplits; else appData.soSplits = {};
+            if (data.manualNav) appData.manualNav = data.manualNav; else appData.manualNav = {};
+            if (data.manualThieuDau) appData.manualThieuDau = data.manualThieuDau; else appData.manualThieuDau = {};
+            if (data.tkAccounts) appData.tkAccounts = data.tkAccounts; else appData.tkAccounts = [];
+            if (data.transferred) appData.transferred = data.transferred; else appData.transferred = { so: {}, tkPlan: {} };
+            if (data.historicalSoInterest) appData.historicalSoInterest = data.historicalSoInterest; else appData.historicalSoInterest = {};
+            if (data.summaryNote !== undefined) appData.summaryNote = data.summaryNote; else appData.summaryNote = '';
+
+            appData.isMergingTk = false; appData.mergeSelections = {}; // reset trạng thái merge
+            document.getElementById("so_container").innerHTML = '';
+            const oldTabs = document.querySelectorAll("#tab_scroll_container button");
+            oldTabs.forEach(t => t.remove());
+            activeSoTabs = [];
+            soTabCounter = 0;
+
+            Object.keys(appData.soData).forEach(oldId => {
+                const so = appData.soData[oldId];
+                addNewSoTab(oldId, so);
+                const num = parseInt(oldId.replace('tab_so_', ''));
+                if (num > soTabCounter) soTabCounter = num;
+            });
+
+            alert("Đã nạp dữ liệu thu chi thành công!");
+            switchTab('summary');
+        }
+
+        // --- CÔNG CỤ TÍNH TOÁN NHANH ---
+        function openCalcModal() {
+            document.getElementById('calc_input').value = '';
+            document.getElementById('calc_output').value = '';
+            document.getElementById('calc_modal').style.display = 'flex';
+        }
+
+        function closeCalcModal() {
+            document.getElementById('calc_modal').style.display = 'none';
+            document.getElementById('calc_input').value = '';
+            document.getElementById('calc_output').value = '';
+        }
+
+        function parseCalcLine(line) {
+            if (!line || !line.trim()) return null;
+
+            // Cắt bỏ hoàn toàn mọi nội dung từ dấu '(' trở về sau
+            let cleanLine = line.split('(')[0].trim();
+
+            let description = "";
+            let value_str = "";
+
+            // 1. Tìm vị trí của "Số tiền" hợp lệ đầu tiên để tách Tên và Chuỗi tính toán
+            // Hỗ trợ nhận dạng: 391k, 100.000, 50000, 1.5tr
+            let moneyPattern = /(?:^|\s|:|-)([+-]?\s*(?:\d+(?:[.,]\d+)*(?:k|tr)(?!\w)|\d{1,3}(?:\.\d{3})+(?!\d)|\d{4,}(?!\d)))/i;
+            let match = cleanLine.match(moneyPattern);
+
+            if (match) {
+                // Mọi thứ trước số tiền là Tên, phần còn lại là Chuỗi tính toán
+                description = cleanLine.substring(0, match.index).trim();
+                value_str = cleanLine.substring(match.index).trim();
+            } else {
+                return null;
+            }
+
+            // 2. Trích xuất TUẦN TỰ các dấu phép toán (+, -) và các con số từ Chuỗi tính toán
+            // Lọc bỏ hoàn toàn các chữ cái thừa xen giữa như "ship", "giảm giá"
+            let tokenRegex = /([+-])|(\d+(?:[.,]\d+)*(?:k|tr)|\d{1,3}(?:\.\d{3})+|\d{4,})/gi;
+            let tokens = value_str.match(tokenRegex);
+
+            if (!tokens) return { desc: description, val: 0 };
+
+            let total_val = 0;
+            let currentSign = 1; // Dấu mặc định là cộng (+)
+
+            // 3. Tính toán dồn
+            for (let t of tokens) {
+                let t_clean = t.trim();
+
+                if (t_clean === '+') {
+                    currentSign = 1;
+                } else if (t_clean === '-') {
+                    currentSign = -1;
+                } else {
+                    // Xử lý con số
+                    // Chỉ xóa dấu chấm ngàn (theo sau bởi đúng 3 chữ số), giữ nguyên dấu chấm thập phân
+                    let numStr = t_clean.replace(/\.(?=\d{3}(?!\d))/g, '');
+                    numStr = numStr.replace(/,/g, '.'); // Chuẩn hóa dấu phẩy thập phân thành dấu chấm
+                    let parseRegex = /([\d.]+)(k|tr)?/i;
+                    let m = numStr.match(parseRegex);
+
+                    if (m) {
+                        let num = parseFloat(m[1]);
+                        let unit = m[2] ? m[2].toLowerCase() : '';
+
+                        if (unit === 'tr') {
+                            num *= 1000000;
+                        } else if (unit === 'k') {
+                            num *= 1000;
+                        }
+
+                        total_val += num * currentSign;
+                        currentSign = 1; // Reset lại thành dấu cộng cho số tiếp theo (nếu không có dấu -)
+                    }
+                }
+            }
+
+            return { desc: description, val: total_val };
+        }
+
+        function processCalculation() {
+            let inputData = document.getElementById('calc_input').value;
+            let lines = inputData.split('\n');
+            let parsedItems = [];
+
+            // Bước 1: Parse dữ liệu
+            for (let l of lines) {
+                let res = parseCalcLine(l);
+                if (res) parsedItems.push(res);
+            }
+
+            // Bước 2: Chuẩn bị Output format
+            let col_output = "";
+            let calc_steps = [];
+            let current_total = 0;
+
+            for (let i = 0; i < parsedItems.length; i++) {
+                let desc = parsedItems[i].desc;
+                let val = parsedItems[i].val;
+                let step_num = i + 1;
+
+                // Chuẩn hóa format số hàng nghìn bằng dấu chấm
+                let val_str = val.toLocaleString('vi-VN').replace(/,/g, '.');
+                col_output += `${desc}\t${val_str}\n`;
+
+                // Build chuỗi log cộng dồn
+                if (i === 0) {
+                    current_total = val;
+                    calc_steps.push(`${step_num}. ${desc}: ${val}`);
+                } else {
+                    let prev_total = current_total;
+                    current_total += val;
+                    calc_steps.push(`${step_num}. ${prev_total} + ${desc}: ${val} = ${current_total}`);
+                }
+            }
+
+            // Bước 3: Build Final Text
+            let final_total_str = current_total.toLocaleString('vi-VN').replace(/,/g, '.');
+            let calculation_output = calc_steps.join('\n');
+            calculation_output += `\n\nTổng chi tiêu của đại ca là ${final_total_str} đồng ạ.`;
+
+            let final_content = col_output + "\n" + calculation_output;
+
+            // In ra Mutil-Text 2
+            document.getElementById('calc_output').value = final_content;
+        }
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            addNewSoTab();
+            switchTab('summary');
+
+            const slider = document.getElementById('tab_scroll_container');
+            let isDown = false; let startX; let scrollLeft;
+            slider.addEventListener('mousedown', (e) => {
+                if (e.target.tagName.toLowerCase() === 'button' || e.target.tagName.toLowerCase() === 'span') return;
+                isDown = true; slider.classList.add('active');
+                startX = e.pageX - slider.offsetLeft; scrollLeft = slider.scrollLeft;
+            });
+            slider.addEventListener('mouseleave', () => { isDown = false; slider.classList.remove('active'); });
+            slider.addEventListener('mouseup', () => { isDown = false; slider.classList.remove('active'); });
+            slider.addEventListener('mousemove', (e) => {
+                if (!isDown) return; e.preventDefault();
+                const x = e.pageX - slider.offsetLeft;
+                slider.scrollLeft = scrollLeft - (x - startX) * 2;
+            });
+        });
+

@@ -1,0 +1,1353 @@
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 20px;
+            padding: 18px;
+            background-color: #f9f9f9;
+        }
+
+        input,
+        select,
+        button {
+            font-size: 20px;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background-color: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        th,
+        td {
+            border: 1px solid #ccc;
+            padding: 10px;
+            vertical-align: middle;
+            word-wrap: break-word;
+        }
+
+        th {
+            background-color: #eee;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        input.user-input,
+        select.user-input {
+            background-color: #dff0d8;
+            border: 1px solid #aaa;
+            width: 100%;
+            box-sizing: border-box;
+            text-align: right;
+            padding: 8px;
+            font-weight: bold;
+            color: #006400;
+        }
+
+        select.user-input {
+            text-align: left;
+        }
+
+        input.text-left-input {
+            text-align: left;
+        }
+
+        input.text-center-input {
+            text-align: center !important;
+        }
+
+        .section-header {
+            border-radius: 4px;
+            background-color: #333;
+            color: #fff;
+            text-align: left;
+            padding: 15px;
+            font-size: 24px;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        .toggle-btn {
+            cursor: pointer;
+            font-weight: bold;
+            color: #fff;
+            background-color: #555;
+            padding: 5px 15px;
+            border-radius: 4px;
+            margin-left: 10px;
+            user-select: none;
+            border: 1px solid #777;
+        }
+
+        .toggle-btn:hover {
+            background-color: #777;
+        }
+
+        /* --- STYLES CHO TABS --- */
+        .tab {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+            border: 1px solid #ccc;
+            background-color: #f1f1f1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+        }
+
+        #tab_scroll_container {
+            display: flex;
+            overflow-x: auto;
+            flex-grow: 1;
+            white-space: nowrap;
+            cursor: grab;
+            user-select: none;
+            scrollbar-width: none;
+        }
+
+        #tab_scroll_container::-webkit-scrollbar {
+            display: none;
+        }
+
+        #tab_scroll_container.active {
+            cursor: grabbing;
+            cursor: -webkit-grabbing;
+        }
+
+        #tab_static_controls {
+            display: flex;
+            flex-shrink: 0;
+            background-color: #f1f1f1;
+            z-index: 1001;
+        }
+
+        .tab button {
+            background-color: inherit;
+            border: none;
+            outline: none;
+            cursor: pointer;
+            padding: 14px 16px;
+            transition: 0.3s;
+            font-size: 20px;
+            font-weight: bold;
+            border-right: 1px solid #ccc;
+            white-space: nowrap;
+        }
+
+        .tab button:hover {
+            background-color: #ddd;
+        }
+
+        .tab button.active {
+            background-color: #ccc;
+            color: #000;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 15px;
+            border: 1px solid #ccc;
+            border-top: none;
+            animation: fadeEffect 0.5s;
+            background-color: #fff;
+        }
+
+        @keyframes fadeEffect {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .add-tab-btn {
+            background-color: #2196F3 !important;
+            color: white !important;
+        }
+
+        .tk-tab-btn {
+            background-color: #9c27b0 !important;
+            color: white !important;
+        }
+
+        .summary-tab-btn {
+            background-color: #ff9800 !important;
+            color: white !important;
+        }
+
+        .close-tab-span {
+            margin-left: 10px;
+            color: #666;
+            font-weight: normal;
+            padding: 0 4px;
+            border-radius: 50%;
+        }
+
+        .close-tab-span:hover {
+            color: white;
+            background-color: red;
+        }
+
+        .duplicate-btn {
+            background-color: #fff;
+            color: #2196F3;
+            border: 1px solid #fff;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 18px;
+            transition: all 0.2s;
+        }
+
+        .duplicate-btn:hover {
+            background-color: #e3f2fd;
+            color: #1565c0;
+        }
+
+        .io-controls {
+            display: flex;
+            align-items: center;
+        }
+
+        .io-btn {
+            background-color: #607d8b;
+            color: black;
+            border: 1px solid #455a64;
+            padding: 14px 12px;
+            cursor: pointer;
+            font-size: 18px;
+            white-space: nowrap;
+        }
+
+        .io-btn:hover {
+            background-color: #455a64;
+        }
+
+        .order-title-input {
+            border: none;
+            border-bottom: 2px solid #fff;
+            background: transparent;
+            color: #fff;
+            font-size: 26px;
+            font-weight: bold;
+            width: 400px;
+        }
+
+        .order-title-input:focus {
+            outline: none;
+            border-bottom: 2px solid #4CAF50;
+        }
+
+        .chk-box {
+            width: 25px;
+            height: 25px;
+            cursor: pointer;
+            vertical-align: middle;
+        }
+
+        .profit-pos {
+            color: #2e7d32;
+            font-weight: bold;
+        }
+
+        .profit-neg {
+            color: #c62828;
+            font-weight: bold;
+        }
+
+        .text-center {
+            text-align: center !important;
+        }
+
+        .text-left {
+            text-align: left !important;
+        }
+
+        .action-btn {
+            background: #f44336;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .action-btn:hover {
+            background: #d32f2f;
+        }
+
+        .add-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            margin-top: 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .add-btn:hover {
+            background: #388e3c;
+        }
+
+        .split-btn {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .split-btn:hover {
+            background: #1976D2;
+        }
+
+        /* Bảng tổng kết có thanh cuộn ngang */
+        .table-responsive {
+            overflow-x: auto;
+            width: 100%;
+            border: 1px solid #ccc;
+            overscroll-behavior-x: contain;
+        }
+
+        .tk-plan-wrapper .col-tk-transfer { width: 10%; }
+        .tk-plan-wrapper .col-tk-month { width: 22%; }
+        .tk-plan-wrapper .col-tk-target { width: 34%; }
+        .tk-plan-wrapper .col-tk-term { width: 19%; }
+        .tk-plan-wrapper .col-tk-action { width: 15%; }
+
+        .tk-acc-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 20px;
+            align-items: center;
+        }
+
+        .tk-summary-item + .tk-summary-item::before {
+            content: "|";
+            margin-right: 20px;
+            color: #81c784;
+        }
+
+        #summary_table th,
+        #summary_table td {
+            min-width: 140px;
+            white-space: nowrap;
+            font-size: 18px;
+        }
+
+        #summary_table th:first-child,
+        #summary_table td:first-child {
+            position: sticky;
+            left: 0;
+            background-color: #fff;
+            z-index: 2;
+            font-weight: bold;
+            border-right: 2px solid #999;
+        }
+
+        #summary_table th:first-child {
+            background-color: #eee;
+            z-index: 3;
+        }
+
+        /* Auto cost row style */
+        .auto-row {
+            background-color: #f0f8ff;
+            color: #555;
+        }
+
+        .auto-row input[type="text"].readonly-text {
+            background-color: transparent;
+            border: none;
+            color: #555;
+            pointer-events: none;
+        }
+
+        .highlight-row {
+            background-color: #fff3e0 !important;
+            font-weight: bold;
+        }
+
+        .total-row {
+            background-color: #e8f5e9 !important;
+            font-weight: bold;
+            color: #1b5e20;
+        }
+
+        .ton-row {
+            background-color: #e3f2fd !important;
+            font-size: 22px;
+            font-weight: bold;
+            color: #1565c0;
+        }
+
+        input[type="date"] {
+            font-family: inherit;
+        }
+
+        /* Modal Styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            width: 700px;
+            max-width: 95%;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-header {
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 10px;
+        }
+
+        .modal-actions {
+            margin-top: 15px;
+            text-align: right;
+            border-top: 1px solid #ccc;
+            padding-top: 15px;
+        }
+
+        /* --- TK function merge --- */
+        .row-transferred {
+            background-color: #e0f7fa !important;
+        }
+
+        .tk-acc-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px;
+            font-size: 24px;
+            border-radius: 4px 4px 0 0;
+        }
+
+        .tk-acc-summary {
+            background-color: #e8f5e9;
+            padding: 10px 15px;
+            font-weight: bold;
+            border: 1px solid #ccc;
+            border-top: none;
+            color: #1b5e20;
+        }
+
+        .merge-btn {
+            background: #ff9800;
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .merge-btn:hover {
+            background: #f57c00;
+        }
+
+        .done-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .done-btn:hover {
+            background: #388e3c;
+        }
+
+        .cancel-btn {
+            background: #9e9e9e;
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+
+        .row-expired {
+            background-color: #ffe0b2 !important;
+        }
+
+        /* Scroll Bảng TK */
+        .table-scroll-wrapper {
+            max-height: clamp(420px, 62dvh, 760px);
+            overflow-y: auto;
+            overflow-x: auto;
+            display: block;
+            width: 100%;
+            border-bottom: 1px solid #ccc;
+            overscroll-behavior-x: contain;
+        }
+
+        .table-scroll-wrapper table {
+            width: 100%;
+            table-layout: fixed;
+            margin-bottom: 0;
+        }
+
+        .table-scroll-wrapper thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.4);
+        }
+
+        /* --- HIỆU ỨNG NHẤP NHÁY HIGHLIGHT ROW --- */
+        @keyframes flashHighlight {
+            0% {
+                background-color: #E0B0FF;
+            }
+
+            30% {
+                background-color: #E0B0FF;
+            }
+
+            100% {
+                background-color: transparent;
+            }
+        }
+
+        .flash-highlight td {
+            animation: flashHighlight 2.5s ease-out forwards;
+        }
+
+        /* --- Tool Tính Toán Nhanh --- */
+        .calc-modal-content {
+            width: 1400px;
+            max-width: 95%;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .calc-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .calc-modal-title {
+            color: #333;
+            flex: 1 1 180px;
+            min-width: 0;
+        }
+
+        .calc-modal-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+            margin-left: auto;
+        }
+
+        .calc-run-btn {
+            margin-top: 0;
+            background: #2196F3;
+        }
+
+        .calc-run-btn:hover {
+            background: #1976D2;
+        }
+
+        .calc-body {
+            display: flex;
+            gap: 20px;
+        }
+
+        .calc-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .calc-col label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #333;
+        }
+
+        .calc-textarea {
+            width: 100%;
+            height: clamp(300px, 46dvh, 520px);
+            font-family: monospace;
+            font-size: 18px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: none;
+            box-sizing: border-box;
+            white-space: pre;
+        }
+
+        .calc-output {
+            background-color: #f0f8ff;
+            color: #000;
+        }
+
+        /* --- Tooltip Ghi Chú Bảng Tổng Kết --- */
+        .note-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-right: auto;
+            margin-left: 20px;
+        }
+
+        .icon-action-btn {
+            margin: 0 !important;
+            background: #424242;
+            border: 1px solid #6d6d6d;
+            border-radius: 6px;
+            font-size: 28px;
+            line-height: 1;
+            padding: 6px 10px;
+            min-height: 44px;
+            min-width: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .icon-action-btn:hover {
+            background: #555;
+        }
+
+        .note-tooltip {
+            visibility: hidden;
+            width: 336px;
+            background-color: #fff;
+            color: #333;
+            text-align: left;
+            border-radius: 6px;
+            padding: 10px;
+            position: absolute;
+            z-index: 1001;
+            top: 130%;
+            left: 0;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            border: 1px solid #ccc;
+            opacity: 0;
+            transition: opacity 0.2s;
+            font-size: 16px;
+            cursor: default;
+        }
+
+        .note-tooltip-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-weight: bold;
+            font-size: 15px;
+            color: #333;
+        }
+
+        .note-close-btn {
+            background: #e0e0e0;
+            color: #333;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            padding: 4px 10px;
+            min-height: 36px;
+            min-width: 36px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .note-wrapper.show .note-tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .note-textarea {
+            width: 100%;
+            height: 120px;
+            resize: none;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        /* --- TOI UU PC FULLSCREEN (>= 1680px) --- */
+        .so-info-table {
+            table-layout: fixed;
+        }
+
+        @media (min-width: 1680px) {
+            #summary_table th,
+            #summary_table td {
+                min-width: 118px;
+                font-size: 16px;
+                padding: 8px 6px;
+            }
+
+            #summary_table th:first-child,
+            #summary_table td:first-child {
+                min-width: 185px;
+                max-width: 220px;
+                white-space: normal;
+            }
+
+            #summary_table input.user-input {
+                font-size: 16px;
+                padding: 6px 4px;
+            }
+
+            .ton-row {
+                font-size: 18px;
+            }
+        }
+
+        /* --- RESPONSIVE CHO IPHONE 14 PLUS & MOBILE (GIU NGUYEN LOGIC DESKTOP) --- */
+        html {
+            -webkit-text-size-adjust: 100%;
+        }
+
+        #tab_scroll_container {
+            scroll-snap-type: x proximity;
+            overscroll-behavior-x: contain;
+        }
+
+        #tab_scroll_container button {
+            scroll-snap-align: start;
+        }
+
+        @media (pointer: coarse) and (max-width: 960px) {
+            body {
+                padding-left: max(10px, env(safe-area-inset-left, 0px));
+                padding-right: max(10px, env(safe-area-inset-right, 0px));
+                padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
+            }
+
+            input,
+            select,
+            textarea,
+            button {
+                font-size: 16px;
+                box-sizing: border-box;
+            }
+
+            :where(button, select, input.user-input, .order-title-input) {
+                min-height: 44px;
+            }
+
+            .chk-box {
+                width: 26px;
+                height: 26px;
+                margin: 9px;
+            }
+
+            .close-tab-span {
+                margin-left: 8px;
+                padding: 0;
+                width: 22px;
+                height: 22px;
+                flex-shrink: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .table-responsive,
+            .table-scroll-wrapper,
+            #tab_scroll_container {
+                -webkit-overflow-scrolling: touch;
+            }
+
+            .table-responsive,
+            .table-scroll-wrapper {
+                box-shadow: inset -10px 0 10px -10px rgba(0, 0, 0, 0.2);
+            }
+
+            .table-scroll-wrapper {
+                overflow: auto;
+                max-height: 60dvh;
+            }
+
+            .table-scroll-wrapper table {
+                table-layout: auto;
+            }
+
+            .tk-plan-wrapper table {
+                width: 100%;
+                min-width: 0;
+                table-layout: fixed;
+            }
+
+            .tk-plan-wrapper th,
+            .tk-plan-wrapper td {
+                font-size: 11px;
+                padding: 4px 2px;
+            }
+
+            .tk-plan-wrapper th {
+                font-size: 10px;
+            }
+
+            .tk-plan-wrapper input.user-input {
+                font-size: 12px;
+                padding: 4px 2px;
+                min-height: 34px;
+            }
+
+            .tk-plan-wrapper .chk-box {
+                width: 20px;
+                height: 20px;
+                margin: 4px;
+            }
+
+            .tk-plan-wrapper button.action-btn {
+                font-size: 11px;
+                padding: 4px;
+                min-height: 34px;
+                min-width: 36px;
+                width: 100%;
+            }
+
+            .tk-plan-wrapper .col-tk-transfer {
+                width: 14%;
+                min-width: 0;
+            }
+
+            .tk-plan-wrapper .col-tk-month {
+                width: 31%;
+                min-width: 0;
+            }
+
+            .tk-plan-wrapper .col-tk-target {
+                width: 27%;
+                min-width: 0;
+            }
+
+            .tk-plan-wrapper .col-tk-term {
+                width: 15%;
+                min-width: 0;
+            }
+
+            .tk-plan-wrapper .col-tk-action {
+                width: 13%;
+                min-width: 0;
+            }
+
+            .tk-accounts-wrapper table {
+                min-width: 620px;
+            }
+
+            .tk-accounts-wrapper th,
+            .tk-accounts-wrapper td {
+                font-size: 11px;
+                padding: 4px 3px;
+            }
+
+            .tk-accounts-wrapper input.user-input {
+                font-size: 12px;
+                padding: 4px 3px;
+                min-height: 34px;
+            }
+
+            .tk-accounts-wrapper .chk-box {
+                width: 20px;
+                height: 20px;
+                margin: 4px;
+            }
+
+            .tk-accounts-wrapper button.action-btn {
+                font-size: 11px;
+                padding: 4px 6px;
+                min-height: 34px;
+                min-width: 40px;
+            }
+
+            .tk-accounts-wrapper td input[type="text"] {
+                min-width: 82px;
+            }
+
+            .tk-accounts-wrapper td input[type="number"] {
+                min-width: 48px;
+            }
+
+            .tk-accounts-wrapper td input[type="date"] {
+                min-width: 112px;
+            }
+
+            .modal-overlay {
+                padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+                box-sizing: border-box;
+            }
+
+            .modal-content {
+                max-width: 96vw;
+                max-height: 92dvh;
+                overflow-y: auto;
+                box-sizing: border-box;
+            }
+        }
+
+        /* iPhone 14 Plus Landscape (926x428) */
+        @media (pointer: coarse) and (max-width: 960px) and (min-width: 769px) {
+            html,
+            body {
+                scroll-padding-top: 64px;
+            }
+
+            .tab button,
+            .io-btn {
+                padding: 8px 10px;
+                font-size: 13px;
+                min-height: 44px;
+            }
+
+            .so-info-table td {
+                padding: 6px;
+                font-size: 15px;
+            }
+
+            .calc-textarea {
+                height: 36dvh;
+                min-height: 120px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            html {
+                scroll-padding-top: calc(156px + env(safe-area-inset-top, 0px));
+            }
+
+            body {
+                font-size: 16px;
+                margin: 0;
+                padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+                overflow-wrap: break-word;
+                scroll-padding-top: calc(156px + env(safe-area-inset-top, 0px));
+            }
+
+            input,
+            select,
+            textarea,
+            button {
+                font-size: 16px;
+                box-sizing: border-box;
+            }
+
+            /* Thanh Tab & Dieu khien */
+            .tab {
+                flex-direction: column;
+                align-items: stretch;
+                box-sizing: border-box;
+                top: 0;
+            }
+
+            #tab_scroll_container {
+                width: 100%;
+                min-height: 44px;
+                border-bottom: 1px solid #ccc;
+            }
+
+            #tab_scroll_container button {
+                flex: 0 0 auto;
+                padding: 4px 10px 4px 14px;
+                font-size: 15px;
+                min-height: 44px;
+                display: inline-flex;
+                align-items: center;
+            }
+
+            #tab_static_controls {
+                width: 100%;
+                flex-wrap: wrap;
+            }
+
+            #tab_static_controls > button {
+                flex: 1 1 auto;
+                padding: 8px 8px;
+                font-size: 14px;
+                min-height: 44px;
+                text-align: center;
+                border-right: 1px solid #ccc;
+            }
+
+            .io-controls {
+                width: 100%;
+                border-top: 1px solid #ccc;
+            }
+
+            .tab .io-btn {
+                flex: 1 1 50%;
+                padding: 8px 8px;
+                font-size: 16px;
+                line-height: 1.2;
+                min-height: 44px;
+                text-align: center;
+            }
+
+            .tab-content {
+                padding: 10px;
+                box-sizing: border-box;
+            }
+
+            .section-header {
+                font-size: 16px;
+                padding: 10px 12px;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-top: 14px;
+            }
+
+            .toggle-btn {
+                font-size: 14px;
+                padding: 6px 12px;
+                margin-left: 0;
+                min-height: 44px;
+            }
+
+            .add-btn,
+            .action-btn,
+            .split-btn,
+            .merge-btn,
+            .done-btn,
+            .cancel-btn {
+                font-size: 14px;
+                padding: 8px 12px;
+                min-height: 44px;
+            }
+
+            .chk-box {
+                width: 26px;
+                height: 26px;
+                margin: 9px;
+            }
+
+            /* Tab So */
+            .so-title-header {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+
+            .so-title-header > span {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                width: 100%;
+                white-space: nowrap;
+            }
+
+            .order-title-input {
+                width: 100%;
+                min-width: 0;
+                flex: 1;
+                font-size: 18px;
+                min-height: 44px;
+            }
+
+            .duplicate-btn {
+                width: 100%;
+                font-size: 15px;
+                padding: 8px 12px;
+                min-height: 44px;
+                text-align: center;
+            }
+
+            .so-info-table,
+            .so-info-table tbody {
+                display: block;
+                width: 100%;
+            }
+
+            .so-info-table tr {
+                display: grid;
+                grid-template-columns: minmax(120px, 43%) 1fr;
+            }
+
+            .so-info-table td {
+                width: auto !important;
+                min-width: 0;
+                padding: 6px 8px;
+                font-size: 15px;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+            }
+
+            .so-info-table td.text-center {
+                justify-content: center;
+            }
+
+            .so-info-table input.user-input {
+                font-size: 16px;
+                min-width: 0;
+                width: 100%;
+                min-height: 44px;
+                padding: 8px;
+            }
+
+            .so-interest-wrapper table {
+                width: 100%;
+                min-width: 0;
+            }
+
+            .so-interest-wrapper th,
+            .so-interest-wrapper td {
+                font-size: 13px;
+                padding: 8px 4px;
+            }
+
+            /* Tab TK */
+            .tk-acc-header {
+                flex-wrap: wrap;
+                gap: 8px;
+                font-size: 16px;
+                padding: 10px 12px;
+            }
+
+            .tk-acc-summary {
+                font-size: 14px;
+                line-height: 1.5;
+                padding: 8px 10px;
+                gap: 4px 12px;
+            }
+
+            .tk-summary-item + .tk-summary-item::before {
+                display: none;
+            }
+
+            .table-scroll-wrapper {
+                overflow: auto;
+                max-height: 60dvh;
+            }
+
+            .table-scroll-wrapper table {
+                table-layout: auto;
+            }
+
+            .tk-plan-wrapper table {
+                width: 100%;
+                min-width: 0;
+                table-layout: fixed;
+            }
+
+            .tk-accounts-wrapper table {
+                min-width: 620px;
+            }
+
+            .table-scroll-wrapper th,
+            .table-scroll-wrapper td {
+                font-size: 11px;
+                padding: 4px 3px;
+            }
+
+            .table-scroll-wrapper input.user-input {
+                font-size: 12px;
+                min-height: 34px;
+                padding: 4px 3px;
+            }
+
+            /* Tab Quan Ly Thu Chi */
+            .nav-input-table {
+                width: 100% !important;
+            }
+
+            .nav-input-table tr {
+                display: grid;
+                grid-template-columns: 1fr;
+            }
+
+            .nav-label-cell,
+            .nav-value-cell {
+                width: 100% !important;
+                box-sizing: border-box;
+            }
+
+            .fixed-costs-wrapper table {
+                min-width: 680px;
+            }
+
+            .fixed-costs-wrapper th,
+            .fixed-costs-wrapper td {
+                font-size: 14px;
+                padding: 8px 6px;
+            }
+
+            .summary-section-header {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .summary-header-controls {
+                width: 100%;
+                justify-content: space-between;
+                flex-wrap: wrap;
+            }
+
+            .note-wrapper {
+                margin-left: 0;
+                margin-right: 0;
+            }
+
+            .icon-action-btn {
+                font-size: 24px !important;
+                padding: 6px 10px !important;
+                min-height: 44px;
+                min-width: 44px;
+            }
+
+            .note-tooltip {
+                width: min(320px, calc(100vw - 44px));
+                left: 0;
+                top: 115%;
+            }
+
+            .note-textarea {
+                font-size: 16px;
+                height: 110px;
+            }
+
+            #view_filter {
+                font-size: 16px;
+                padding: 8px 10px;
+                min-height: 44px;
+            }
+
+            .table-responsive {
+                overflow-x: auto;
+                max-width: 100%;
+            }
+
+            #summary_table th,
+            #summary_table td {
+                min-width: 142px;
+                font-size: 14px;
+                padding: 8px 6px;
+            }
+
+            #summary_table th:first-child,
+            #summary_table td:first-child {
+                min-width: 136px;
+                max-width: 158px;
+                white-space: normal;
+                word-break: break-word;
+                font-size: 14px;
+            }
+
+            #summary_table input.user-input {
+                font-size: 16px;
+                padding: 6px 4px;
+                min-width: 124px;
+                min-height: 44px;
+            }
+
+            .ton-row {
+                font-size: 15px;
+            }
+
+            /* Modals */
+            .modal-overlay {
+                padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+                box-sizing: border-box;
+            }
+
+            .modal-content {
+                width: 100%;
+                max-width: 100%;
+                max-height: 90dvh;
+                overflow-y: auto;
+                padding: 12px;
+                box-sizing: border-box;
+            }
+
+            .modal-header {
+                font-size: 16px;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .calc-modal-header {
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .calc-modal-title {
+                font-size: 15px;
+                flex: 1 1 140px;
+                min-width: 0;
+            }
+
+            .calc-modal-actions {
+                margin-left: auto;
+                gap: 8px;
+            }
+
+            .modal-table-wrap table {
+                min-width: 580px;
+            }
+
+            .modal-table-wrap th,
+            .modal-table-wrap td {
+                font-size: 14px;
+                padding: 8px 6px;
+            }
+
+            .calc-body {
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .calc-textarea {
+                height: 26dvh;
+                min-height: 140px;
+                font-size: 16px;
+                white-space: pre-wrap;
+            }
+
+            .modal-actions {
+                display: flex;
+                justify-content: flex-end;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+        }
