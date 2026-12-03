@@ -588,9 +588,9 @@
         }
 
         // --- QUẢN LÝ TÀI KHOẢN (TK) ---
-        const TK_SUMMARY_MOBILE_QUERY = '(max-width: 768px)';
+        const TK_SUMMARY_MOBILE_QUERY = '(max-width: 768px), (pointer: coarse) and (max-width: 960px)';
         const TK_SUMMARY_BASE_FONT_PX = 14;
-        const TK_SUMMARY_MIN_FONT_PX = 9;
+        const TK_SUMMARY_MIN_FONT_PX = 7;
         let tkSummaryObserverInitialized = false;
         let lastSummaryClientWidth = -1;
         let lastSummaryMobileMatch = null;
