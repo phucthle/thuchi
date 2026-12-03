@@ -588,6 +588,91 @@
         }
 
         // --- QUẢN LÝ TÀI KHOẢN (TK) ---
+        const TK_SUMMARY_MOBILE_QUERY = '(max-width: 768px)';
+        const TK_SUMMARY_BASE_FONT_PX = 14;
+        const TK_SUMMARY_MIN_FONT_PX = 9;
+        let tkSummaryObserverInitialized = false;
+        let lastSummaryClientWidth = -1;
+        let lastSummaryMobileMatch = null;
+
+        function fitTkSummaryFontSize(force = false) {
+            const summary = document.getElementById('tk_acc_summary');
+            if (!summary) return;
+
+            const isPortraitMobile = window.matchMedia(TK_SUMMARY_MOBILE_QUERY).matches;
+            const currentClientWidth = summary.clientWidth;
+
+            if (!isPortraitMobile) {
+                summary.style.removeProperty('font-size');
+                lastSummaryClientWidth = currentClientWidth;
+                lastSummaryMobileMatch = false;
+                return;
+            }
+
+            if (currentClientWidth <= 0) return;
+            if (!force && currentClientWidth === lastSummaryClientWidth && lastSummaryMobileMatch === true) {
+                return;
+            }
+
+            const items = Array.from(summary.querySelectorAll('.tk-summary-item'));
+            if (items.length === 0) return;
+
+            summary.style.fontSize = `${TK_SUMMARY_BASE_FONT_PX}px`;
+
+            const style = window.getComputedStyle(summary);
+            const paddingX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
+            const availableWidth = currentClientWidth - paddingX - 1;
+            if (availableWidth <= 0) return;
+
+            const maxLineWidth = items.reduce((maxW, item) => {
+                const w = Math.max(item.scrollWidth, item.getBoundingClientRect().width);
+                return w > maxW ? w : maxW;
+            }, 0);
+
+            if (maxLineWidth > availableWidth) {
+                let targetPx = Math.max(
+                    TK_SUMMARY_MIN_FONT_PX,
+                    Math.floor((availableWidth / maxLineWidth) * TK_SUMMARY_BASE_FONT_PX * 10) / 10
+                );
+                summary.style.fontSize = `${targetPx}px`;
+
+                let guard = 0;
+                while (guard < 10 && targetPx > TK_SUMMARY_MIN_FONT_PX) {
+                    const stillOverflows = items.some(item => Math.max(item.scrollWidth, item.getBoundingClientRect().width) > availableWidth + 0.5);
+                    if (!stillOverflows) break;
+                    targetPx = Math.max(TK_SUMMARY_MIN_FONT_PX, Math.round((targetPx - 0.2) * 10) / 10);
+                    summary.style.fontSize = `${targetPx}px`;
+                    guard++;
+                }
+            } else {
+                summary.style.removeProperty('font-size');
+            }
+
+            lastSummaryClientWidth = currentClientWidth;
+            lastSummaryMobileMatch = true;
+        }
+
+        function initTkSummaryObserver() {
+            if (tkSummaryObserverInitialized) return;
+            const summary = document.getElementById('tk_acc_summary');
+            if (!summary) return;
+            tkSummaryObserverInitialized = true;
+
+            if (typeof ResizeObserver !== 'undefined') {
+                let tkSummaryRafId = 0;
+                const observer = new ResizeObserver(() => {
+                    if (tkSummaryRafId) cancelAnimationFrame(tkSummaryRafId);
+                    tkSummaryRafId = requestAnimationFrame(() => {
+                        tkSummaryRafId = 0;
+                        fitTkSummaryFontSize(false);
+                    });
+                });
+                observer.observe(summary);
+            } else {
+                window.addEventListener('resize', () => fitTkSummaryFontSize(false));
+            }
+        }
+
         function renderTkAccounts() {
             const tbody = document.getElementById('tk_accounts_body');
             tbody.innerHTML = '';
@@ -689,6 +774,8 @@
             });
 
             document.getElementById('tk_acc_summary').innerHTML = `<span class="tk-summary-item">TỔNG VỐN: ${formatNumber(tongVon)}</span><span class="tk-summary-item">TỔNG LÃI TẠM TÍNH ĐẾN HIỆN TẠI: ${formatNumber(tongLai)}</span><span class="tk-summary-item">SỐ LƯỢNG SỔ TK: ${appData.tkAccounts.length}</span>`;
+            initTkSummaryObserver();
+            fitTkSummaryFontSize(true);
 
             // Toggle UI Merge
             document.getElementById('th_merge_tk').style.display = appData.isMergingTk ? 'table-cell' : 'none';

@@ -1196,10 +1196,19 @@
             }
 
             .tk-acc-summary {
+                flex-direction: column;
+                align-items: flex-start;
+                flex-wrap: nowrap;
                 font-size: 14px;
-                line-height: 1.5;
+                line-height: 1.35;
                 padding: 8px 10px;
-                gap: 4px 12px;
+                gap: 4px;
+                overflow: hidden;
+            }
+
+            .tk-summary-item {
+                display: block;
+                white-space: nowrap;
             }
 
             .tk-summary-item + .tk-summary-item::before {
