@@ -59,6 +59,93 @@
             const [y, m] = monthStr.split('-');
             return `Tháng ${parseInt(m)}/${y}`;
         }
+
+        function normalizeIsoDate(dateVal) {
+            if (!dateVal) return '';
+            if (dateVal.length === 7) return `${dateVal}-01`;
+            return dateVal;
+        }
+
+        function formatDisplayDate(isoStr) {
+            const normalized = normalizeIsoDate(isoStr);
+            const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
+            if (!match) return normalized;
+            return `${match[3]}/${match[2]}/${match[1]}`;
+        }
+
+        function parseDisplayDateToIso(displayStr) {
+            const trimmed = String(displayStr || '').trim();
+            if (!trimmed) return '';
+            const match = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(trimmed);
+            if (!match) return null;
+
+            const day = parseInt(match[1], 10);
+            const month = parseInt(match[2], 10);
+            const year = parseInt(match[3], 10);
+            if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+            const d = new Date(Date.UTC(year, month - 1, day));
+            if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+                return null;
+            }
+            return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        }
+
+        function commitTkDateChange(targetType, rowId, isoValue) {
+            if (targetType === 'plan') {
+                updateTkRow(rowId, 'monthStr', isoValue);
+            } else if (targetType === 'account') {
+                updateTkAccountRow(rowId, 'start', isoValue);
+            }
+        }
+
+        function handleTkDateTextChange(inputEl, targetType, rowId) {
+            const parsedIso = parseDisplayDateToIso(inputEl.value);
+            if (parsedIso === null) {
+                inputEl.value = formatDisplayDate(inputEl.dataset.iso || '');
+                return;
+            }
+            commitTkDateChange(targetType, rowId, parsedIso);
+        }
+
+        function handleTkDateNativeChange(targetType, rowId, isoValue) {
+            commitTkDateChange(targetType, rowId, isoValue || '');
+        }
+
+        function openTkNativeDatePicker(inputEl) {
+            if (inputEl && !inputEl.disabled && typeof inputEl.showPicker === 'function') {
+                try {
+                    inputEl.showPicker();
+                } catch (err) {
+                    // Ignore when browser already handles native indicator click
+                }
+            }
+        }
+
+        function buildTkDateInputHtml(isoValue, targetType, rowId, isDisabled = false) {
+            const safeIso = normalizeIsoDate(isoValue);
+            const displayVal = formatDisplayDate(safeIso);
+            const disabledAttr = isDisabled ? 'disabled' : '';
+            return `
+                <div class="tk-date-box${isDisabled ? ' is-disabled' : ''}">
+                    <input type="text" class="user-input text-center-input tk-date-text"
+                        value="${displayVal}" placeholder="dd/mm/yyyy" maxlength="10"
+                        inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"
+                        data-iso="${safeIso}"
+                        onfocus="this.select()"
+                        onchange="handleTkDateTextChange(this, '${targetType}', '${rowId}')"
+                        ${disabledAttr}>
+                    <div class="tk-date-picker-wrap" title="Chọn ngày từ lịch">
+                        <span class="tk-date-icon" aria-hidden="true">📅</span>
+                        <input type="date" class="tk-date-native" value="${safeIso}"
+                            aria-label="Chọn ngày"
+                            onclick="openTkNativeDatePicker(this)"
+                            onchange="handleTkDateNativeChange('${targetType}', '${rowId}', this.value)"
+                            ${disabledAttr}>
+                    </div>
+                </div>
+            `;
+        }
         function scrollToRow(rowId) {
             setTimeout(() => {
                 const el = document.getElementById(rowId);
@@ -448,13 +535,11 @@
                 const isChecked = appData.transferred.tkPlan[row.id] ? 'checked' : '';
                 if (isChecked) tr.classList.add('row-transferred');
 
-                // Xử lý tương thích ngược: Nếu data cũ đang là Tháng (YYYY-MM), tự thêm đuôi -01
-                let dateVal = row.monthStr;
-                if (dateVal && dateVal.length === 7) dateVal += '-01';
+                const dateVal = normalizeIsoDate(row.monthStr);
 
                 tr.innerHTML = `
                     <td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferTkPlan('${row.id}', this.checked)"></td>
-                    <td><input type="date" class="user-input text-center-input" value="${dateVal}" onchange="updateTkRow('${row.id}', 'monthStr', this.value)"></td>
+                    <td>${buildTkDateInputHtml(dateVal, 'plan', row.id, false)}</td>
                     <td><input type="text" class="user-input text-center" value="${formatNumber(row.target)}" onfocus="this.select()" onchange="updateTkRow('${row.id}', 'target', this.value)"></td>
                     <td><input type="number" class="user-input text-center-input" value="${row.term}" placeholder="Nhập kỳ hạn..." onchange="updateTkRow('${row.id}', 'term', this.value)"></td>
                     <td class="text-center">
@@ -590,7 +675,7 @@
                     ${mergeColHtml}
                     <td><input type="text" class="user-input text-center" value="${formatNumber(acc.capital)}" onfocus="this.select()" onchange="updateTkAccountRow('${acc.id}', 'capital', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
                     <td><input type="number" step="0.1" class="user-input text-center-input" value="${acc.rate}" onchange="updateTkAccountRow('${acc.id}', 'rate', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
-                    <td><input type="date" class="user-input text-center-input" value="${acc.start}" onchange="updateTkAccountRow('${acc.id}', 'start', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td>${buildTkDateInputHtml(acc.start, 'account', acc.id, appData.isMergingTk)}</td>
                     <td><input type="number" class="user-input text-center-input" value="${acc.term}" onchange="updateTkAccountRow('${acc.id}', 'term', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
                     <td class="text-center" style="font-weight: bold; color: #555;">${acc.end || '---'}</td>
                     <td class="text-center" style="color: #1976D2; font-weight: bold;">${formatNumber(laiTamTinh)}</td>
@@ -1676,5 +1761,83 @@
                 const x = e.pageX - slider.offsetLeft;
                 slider.scrollLeft = scrollLeft - (x - startX) * 2;
             });
+
+            initPwaServiceWorker();
         });
+
+        function initPwaServiceWorker() {
+            if (!('serviceWorker' in navigator)) return;
+
+            const banner = document.getElementById('pwa_update_banner');
+            const updateBtn = document.getElementById('pwa_update_now_btn');
+            const laterBtn = document.getElementById('pwa_update_later_btn');
+            const hadInitialController = Boolean(navigator.serviceWorker.controller);
+
+            let waitingWorker = null;
+            let dismissedWorker = null;
+            let userTriggeredUpdate = false;
+            let refreshing = false;
+
+            function showUpdateBanner(worker) {
+                if (!worker || worker === dismissedWorker) return;
+                waitingWorker = worker;
+                if (updateBtn) {
+                    updateBtn.disabled = false;
+                    updateBtn.textContent = 'Cập nhật ngay';
+                }
+                if (banner) {
+                    banner.hidden = false;
+                }
+            }
+
+            if (updateBtn) {
+                updateBtn.addEventListener('click', () => {
+                    if (!waitingWorker) return;
+                    userTriggeredUpdate = true;
+                    updateBtn.disabled = true;
+                    updateBtn.textContent = 'Đang cập nhật...';
+                    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+                });
+            }
+
+            if (laterBtn) {
+                laterBtn.addEventListener('click', () => {
+                    dismissedWorker = waitingWorker;
+                    if (banner) {
+                        banner.hidden = true;
+                    }
+                });
+            }
+
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadInitialController && !userTriggeredUpdate) return;
+                if (refreshing) return;
+                refreshing = true;
+                window.location.reload();
+            });
+
+            navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((registration) => {
+                if (registration.waiting && navigator.serviceWorker.controller) {
+                    showUpdateBanner(registration.waiting);
+                }
+
+                registration.addEventListener('updatefound', () => {
+                    const newWorker = registration.installing;
+                    if (!newWorker) return;
+                    newWorker.addEventListener('statechange', () => {
+                        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                            showUpdateBanner(newWorker);
+                        }
+                    });
+                });
+
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && navigator.onLine) {
+                        registration.update().catch(() => {});
+                    }
+                });
+            }).catch((err) => {
+                console.warn('Service Worker registration failed:', err);
+            });
+        }
 

@@ -399,6 +399,77 @@
             font-family: inherit;
         }
 
+        .tk-date-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+            width: 100%;
+        }
+
+        .tk-date-box.is-disabled {
+            opacity: 0.7;
+        }
+
+        .tk-date-box input.tk-date-text {
+            width: 100%;
+            padding: 8px 28px 8px 6px;
+            min-width: 0;
+        }
+
+        .tk-accounts-wrapper .tk-date-box input.tk-date-text {
+            font-size: clamp(14px, 1.15vw, 20px);
+            padding: 8px 26px 8px 4px;
+        }
+
+        .tk-date-picker-wrap {
+            position: absolute;
+            right: 3px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+        }
+
+        .tk-date-icon {
+            font-size: 16px;
+            line-height: 1;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .tk-date-box .tk-date-picker-wrap input.tk-date-native {
+            position: absolute;
+            inset: 0;
+            display: block;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            height: 100%;
+            opacity: 0;
+            margin: 0;
+            padding: 0;
+            border: 0;
+            cursor: pointer;
+        }
+
+        .tk-date-box .tk-date-picker-wrap input.tk-date-native:disabled {
+            cursor: not-allowed;
+        }
+
+        .tk-date-box .tk-date-picker-wrap input.tk-date-native::-webkit-calendar-picker-indicator {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            cursor: pointer;
+        }
+
         /* Modal Styles */
         .modal-overlay {
             position: fixed;
@@ -894,56 +965,6 @@
                 min-width: 0;
             }
 
-            .tk-accounts-wrapper table {
-                min-width: 640px;
-            }
-
-            .tk-accounts-wrapper th,
-            .tk-accounts-wrapper td {
-                font-size: 11px;
-                padding: 4px 3px;
-            }
-
-            .tk-accounts-wrapper td {
-                overflow: hidden;
-            }
-
-            .tk-accounts-wrapper input.user-input {
-                font-size: 12px;
-                padding: 4px 3px;
-                min-height: 34px;
-                min-width: 0;
-                max-width: 100%;
-            }
-
-            .tk-accounts-wrapper .chk-box {
-                width: 20px;
-                height: 20px;
-                margin: 4px;
-            }
-
-            .tk-accounts-wrapper button.action-btn {
-                font-size: 11px;
-                padding: 4px 6px;
-                min-height: 34px;
-                min-width: 40px;
-            }
-
-            .tk-accounts-wrapper td input[type="text"] {
-                min-width: 82px;
-            }
-
-            .tk-accounts-wrapper td input[type="number"] {
-                min-width: 48px;
-            }
-
-            .tk-accounts-wrapper td input[type="date"] {
-                min-width: 132px;
-                max-width: 100%;
-                -webkit-appearance: none;
-                appearance: none;
-            }
-
             .modal-overlay {
                 padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
                 box-sizing: border-box;
@@ -1228,10 +1249,6 @@
                 overflow: hidden;
             }
 
-            .tk-accounts-wrapper table {
-                min-width: 640px;
-            }
-
             .table-scroll-wrapper th,
             .table-scroll-wrapper td {
                 font-size: 11px;
@@ -1409,5 +1426,215 @@
                 justify-content: flex-end;
                 gap: 10px;
                 flex-wrap: wrap;
+            }
+        }
+
+        /* Mobile/Tablet TK Accounts Table Column Sizing */
+        @media (max-width: 768px), (pointer: coarse) and (max-width: 960px) {
+            .tk-accounts-wrapper table {
+                width: auto;
+                min-width: 1017px;
+                table-layout: auto;
+            }
+
+            .tk-accounts-wrapper th,
+            .tk-accounts-wrapper td {
+                font-size: 12px;
+                padding: 5px 4px;
+                box-sizing: border-box;
+                white-space: nowrap;
+            }
+
+            .tk-accounts-wrapper td {
+                overflow: hidden;
+            }
+
+            /* Column widths mapped from right to left so toggling MERGE keeps alignment */
+            .tk-accounts-wrapper th:nth-last-child(10),
+            .tk-accounts-wrapper td:nth-last-child(10) {
+                width: 56px !important;
+                min-width: 56px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(9),
+            .tk-accounts-wrapper td:nth-last-child(9) {
+                width: 124px !important;
+                min-width: 124px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(8),
+            .tk-accounts-wrapper td:nth-last-child(8) {
+                width: 74px !important;
+                min-width: 74px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(7),
+            .tk-accounts-wrapper td:nth-last-child(7) {
+                width: 144px !important;
+                min-width: 144px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(6),
+            .tk-accounts-wrapper td:nth-last-child(6) {
+                width: 72px !important;
+                min-width: 72px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(5),
+            .tk-accounts-wrapper td:nth-last-child(5) {
+                width: 105px !important;
+                min-width: 105px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(4),
+            .tk-accounts-wrapper td:nth-last-child(4) {
+                width: 124px !important;
+                min-width: 124px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(3),
+            .tk-accounts-wrapper td:nth-last-child(3) {
+                width: 230px !important;
+                min-width: 230px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(2),
+            .tk-accounts-wrapper td:nth-last-child(2) {
+                width: 72px !important;
+                min-width: 72px;
+            }
+
+            .tk-accounts-wrapper th:nth-last-child(1),
+            .tk-accounts-wrapper td:nth-last-child(1) {
+                width: 72px !important;
+                min-width: 72px;
+            }
+
+            .tk-accounts-wrapper input.user-input {
+                font-size: 12px;
+                padding: 4px;
+                min-height: 34px;
+                width: 100%;
+                min-width: 0;
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+
+            .tk-accounts-wrapper td input[type="date"] {
+                min-width: 0 !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                -webkit-appearance: none;
+                appearance: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+            }
+
+            .tk-accounts-wrapper .chk-box {
+                width: 20px;
+                height: 20px;
+                margin: 4px;
+            }
+
+            .tk-accounts-wrapper button.action-btn {
+                font-size: 12px;
+                padding: 4px 8px;
+                min-height: 34px;
+                min-width: 48px;
+            }
+
+            .tk-plan-wrapper .tk-date-box input.tk-date-text,
+            .tk-accounts-wrapper .tk-date-box input.tk-date-text {
+                font-size: 12px;
+                padding: 4px 24px 4px 3px;
+            }
+
+            .tk-date-picker-wrap {
+                right: 2px;
+                width: 22px;
+                height: 22px;
+            }
+
+            .tk-date-icon {
+                font-size: 13px;
+            }
+        }
+
+        /* PWA Update Banner */
+        .pwa-update-banner {
+            position: fixed;
+            left: 50%;
+            bottom: max(16px, env(safe-area-inset-bottom, 0px));
+            transform: translateX(-50%);
+            z-index: 1500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            max-width: min(560px, calc(100vw - 24px));
+            padding: 12px 16px;
+            background-color: #263238;
+            color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+
+        .pwa-update-banner[hidden] {
+            display: none;
+        }
+
+        .pwa-update-text {
+            font-weight: 600;
+            line-height: 1.4;
+        }
+
+        .pwa-update-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .pwa-update-btn {
+            border: none;
+            border-radius: 6px;
+            padding: 8px 14px;
+            min-height: 40px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .pwa-update-btn:disabled {
+            opacity: 0.65;
+            cursor: wait;
+        }
+
+        .pwa-update-btn-primary {
+            background-color: #4CAF50;
+            color: #fff;
+        }
+
+        .pwa-update-btn-secondary {
+            background-color: #546e7a;
+            color: #fff;
+        }
+
+        @media (max-width: 480px) {
+            .pwa-update-banner {
+                width: calc(100vw - 20px);
+                max-width: none;
+                padding: 12px;
+                font-size: 15px;
+            }
+
+            .pwa-update-actions {
+                width: 100%;
+                justify-content: flex-end;
             }
         }
