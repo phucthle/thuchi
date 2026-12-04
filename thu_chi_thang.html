@@ -272,11 +272,37 @@
                 </tr>
                 <tr>
                     <td class="text-left" style="background-color: #f1f1f1;">Thời gian Bắt đầu:</td>
-                    <td style="width: 25%;"><input type="date" class="user-input text-left-input"
-                            id="start_date_{{TAB_ID}}" onchange="handleSoStartDateChange('{{TAB_ID}}')"></td>
+                    <td style="width: 25%;">
+                        <div class="tk-date-box">
+                            <input type="text" class="user-input text-left-input tk-date-text"
+                                id="start_date_text_{{TAB_ID}}" placeholder="dd/mm/yyyy" maxlength="10"
+                                inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="none"
+                                spellcheck="false" onfocus="this.select()"
+                                onchange="handleSoDateTextChange(this, '{{TAB_ID}}', 'start')">
+                            <div class="tk-date-picker-wrap" title="Chọn ngày từ lịch">
+                                <span class="tk-date-icon" aria-hidden="true">📅</span>
+                                <input type="date" class="tk-date-native" id="start_date_{{TAB_ID}}"
+                                    aria-label="Chọn ngày bắt đầu" onclick="openTkNativeDatePicker(this)"
+                                    onchange="handleSoDateNativeChange('{{TAB_ID}}', 'start')">
+                            </div>
+                        </div>
+                    </td>
                     <td class="text-left" style="background-color: #f1f1f1;">Thời gian Kết thúc:</td>
-                    <td style="width: 25%;"><input type="date" class="user-input text-left-input"
-                            id="end_date_{{TAB_ID}}" onchange="handleSoChange('{{TAB_ID}}')"></td>
+                    <td style="width: 25%;">
+                        <div class="tk-date-box">
+                            <input type="text" class="user-input text-left-input tk-date-text"
+                                id="end_date_text_{{TAB_ID}}" placeholder="dd/mm/yyyy" maxlength="10"
+                                inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="none"
+                                spellcheck="false" onfocus="this.select()"
+                                onchange="handleSoDateTextChange(this, '{{TAB_ID}}', 'end')">
+                            <div class="tk-date-picker-wrap" title="Chọn ngày từ lịch">
+                                <span class="tk-date-icon" aria-hidden="true">📅</span>
+                                <input type="date" class="tk-date-native" id="end_date_{{TAB_ID}}"
+                                    aria-label="Chọn ngày kết thúc" onclick="openTkNativeDatePicker(this)"
+                                    onchange="handleSoDateNativeChange('{{TAB_ID}}', 'end')">
+                            </div>
+                        </div>
+                    </td>
                     <td class="text-left" style="background-color: #f1f1f1; font-weight: bold; vertical-align: middle;">
                         Chi phí cố định:</td>
                     <td class="text-center" style="background-color: #f1f1f1;"><input type="checkbox" class="chk-box"

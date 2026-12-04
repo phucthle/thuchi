@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thuchi-pwa-v4';
+const CACHE_NAME = 'thuchi-pwa-v5';
 const ASSETS = [
     './',
     './index.html',

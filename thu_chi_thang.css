@@ -1560,6 +1560,11 @@
                 padding: 4px 24px 4px 3px;
             }
 
+            .so-info-table .tk-date-box input.tk-date-text {
+                font-size: 16px;
+                padding: 8px 30px 8px 8px;
+            }
+
             .tk-date-picker-wrap {
                 right: 2px;
                 width: 22px;

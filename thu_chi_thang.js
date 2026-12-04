@@ -122,6 +122,40 @@
             }
         }
 
+        function syncSoDateText(tabId, field) {
+            const nativeEl = document.getElementById(`${field}_date_${tabId}`);
+            const textEl = document.getElementById(`${field}_date_text_${tabId}`);
+            if (!nativeEl || !textEl) return;
+            textEl.value = formatDisplayDate(nativeEl.value);
+        }
+
+        function setSoDateValue(tabId, field, isoValue) {
+            const nativeEl = document.getElementById(`${field}_date_${tabId}`);
+            if (!nativeEl) return;
+            nativeEl.value = isoValue || '';
+            syncSoDateText(tabId, field);
+        }
+
+        function commitSoDateChange(tabId, field) {
+            if (field === 'start') handleSoStartDateChange(tabId);
+            else handleSoChange(tabId);
+        }
+
+        function handleSoDateTextChange(inputEl, tabId, field) {
+            const parsedIso = parseDisplayDateToIso(inputEl.value);
+            if (parsedIso === null) {
+                syncSoDateText(tabId, field);
+                return;
+            }
+            setSoDateValue(tabId, field, parsedIso);
+            commitSoDateChange(tabId, field);
+        }
+
+        function handleSoDateNativeChange(tabId, field) {
+            syncSoDateText(tabId, field);
+            commitSoDateChange(tabId, field);
+        }
+
         function buildTkDateInputHtml(isoValue, targetType, rowId, isDisabled = false) {
             const safeIso = normalizeIsoDate(isoValue);
             const displayVal = formatDisplayDate(safeIso);
@@ -224,8 +258,8 @@
                 document.getElementById(`capital_${tabId}`).value = formatNumber(restoreData.capital);
                 document.getElementById(`term_${tabId}`).value = restoreData.term !== undefined ? restoreData.term : 12;
                 document.getElementById(`rate_${tabId}`).value = restoreData.rate || 0;
-                document.getElementById(`start_date_${tabId}`).value = restoreData.start || '';
-                document.getElementById(`end_date_${tabId}`).value = restoreData.end || '';
+                setSoDateValue(tabId, 'start', restoreData.start || '');
+                setSoDateValue(tabId, 'end', restoreData.end || '');
                 document.getElementById(`note_${tabId}`).value = restoreData.note || '';
 
                 // Tương thích ngược
@@ -296,8 +330,8 @@
             document.getElementById(`capital_${newTabId}`).value = formatNumber(src.capital);
             document.getElementById(`term_${newTabId}`).value = src.term;
             document.getElementById(`rate_${newTabId}`).value = src.rate;
-            document.getElementById(`start_date_${newTabId}`).value = src.start;
-            document.getElementById(`end_date_${newTabId}`).value = src.end;
+            setSoDateValue(newTabId, 'start', src.start);
+            setSoDateValue(newTabId, 'end', src.end);
             document.getElementById(`note_${newTabId}`).value = src.note;
 
             updateTabTitle(document.getElementById(`name_${newTabId}`), newTabId);
@@ -340,7 +374,7 @@
                     const y = endD.getUTCFullYear();
                     const m = String(endD.getUTCMonth() + 1).padStart(2, '0');
                     const d = String(endD.getUTCDate()).padStart(2, '0');
-                    document.getElementById(`end_date_${tabId}`).value = `${y}-${m}-${d}`;
+                    setSoDateValue(tabId, 'end', `${y}-${m}-${d}`);
                 }
             }
         }
