@@ -32,13 +32,18 @@
         let currentSplitPreviewAmount = 0;
         let currentSplitDataTemp = [];
         let lastCalculatedThieuDau = {};
+        let fixedCostsDirty = true;
+        const soTableDirty = Object.create(null);
+
+        const VN_NUMBER_FORMATTER = new Intl.NumberFormat('vi-VN');
+        const VN_DATE_FORMATTER = new Intl.DateTimeFormat('vi-VN');
 
         // --- UTILITIES ---
         function generateId() { return Math.random().toString(36).substr(2, 9); }
 
         function formatNumber(num) {
             if (!num && num !== 0) return '';
-            return Math.round(num).toLocaleString('vi-VN');
+            return VN_NUMBER_FORMATTER.format(Math.round(num));
         }
 
         function parseFormattedNumber(str) {
@@ -213,6 +218,9 @@
                 renderTkTab();
             } else {
                 document.getElementById(`content_${tabId}`).style.display = "block";
+                if (soTableDirty[tabId]) {
+                    renderSoTable(tabId);
+                }
                 const btn = document.getElementById(`btn_${tabId}`);
                 if (btn) { btn.classList.add("active"); btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); }
             }
@@ -223,6 +231,9 @@
             if (sec.style.display === 'none') {
                 sec.style.display = 'block';
                 btn.innerText = '👁️ Ẩn';
+                if (sectionId === 'fixed_costs_section' && fixedCostsDirty) {
+                    renderFixedCostsSection(true);
+                }
             } else {
                 sec.style.display = 'none';
                 btn.innerText = '👁️ Hiện';
@@ -230,7 +241,8 @@
         }
 
         // --- SỔ TAB LOGIC ---
-        function addNewSoTab(restoreId = null, restoreData = null) {
+        function addNewSoTab(restoreId = null, restoreData = null, options = {}) {
+            const { skipSwitch = false, skipRender = false, deferTableRender = false } = options;
             soTabCounter++;
             const tabId = restoreId || 'tab_so_' + soTabCounter;
             if (!restoreId) {
@@ -267,9 +279,26 @@
                 if (restoreData.isFixedCost !== undefined) document.getElementById(`fixedcost_${tabId}`).checked = restoreData.isFixedCost;
             }
 
-            handleTaiTucChange(tabId, true); // Gọi để cập nhật UI Checkbox
-            handleSoChange(tabId);
-            switchTab(tabId);
+            if (!skipRender) {
+                handleTaiTucChange(tabId, true); // Gọi để cập nhật UI Checkbox
+                if (deferTableRender) {
+                    const capEl = document.getElementById(`capital_${tabId}`);
+                    const cap = parseFormattedNumber(capEl.value);
+                    capEl.value = formatNumber(cap);
+                    appData.soData[tabId].capital = cap;
+                    appData.soData[tabId].term = parseInt(document.getElementById(`term_${tabId}`).value) || 0;
+                    appData.soData[tabId].rate = parseFloat(document.getElementById(`rate_${tabId}`).value) || 0;
+                    appData.soData[tabId].start = document.getElementById(`start_date_${tabId}`).value;
+                    appData.soData[tabId].end = document.getElementById(`end_date_${tabId}`).value;
+                    appData.soData[tabId].note = document.getElementById(`note_${tabId}`).value;
+                    soTableDirty[tabId] = true;
+                } else {
+                    handleSoChange(tabId);
+                }
+            }
+            if (!skipSwitch) {
+                switchTab(tabId);
+            }
             return tabId;
         }
 
@@ -302,6 +331,7 @@
             document.getElementById(`btn_${tabId}`).remove();
             document.getElementById(`content_${tabId}`).remove();
             activeSoTabs = activeSoTabs.filter(id => id !== tabId);
+            delete soTableDirty[tabId];
             delete appData.soData[tabId];
             delete appData.soSplits[tabId];
             delete appData.autoRowSettings[`so_${tabId}`];
@@ -310,12 +340,17 @@
                 if (activeSoTabs.length > 0) switchTab(activeSoTabs[activeSoTabs.length - 1]);
                 else switchTab('summary');
             } else {
-                if (activeTabId === 'summary') renderSummary();
+                if (activeTabId === 'summary') {
+                    renderFixedCostsSection();
+                    renderSummary();
+                } else {
+                    fixedCostsDirty = true;
+                }
             }
         }
 
         function duplicateSoTab(sourceTabId) {
-            const newTabId = addNewSoTab();
+            const newTabId = addNewSoTab(null, null, { skipSwitch: true, skipRender: true });
             const src = appData.soData[sourceTabId];
             appData.soData[newTabId] = { ...src, name: src.name + ' (Copy)' };
 
@@ -339,12 +374,20 @@
             document.getElementById(`fixedcost_${newTabId}`).checked = src.isFixedCost !== false; // mặc định true
             handleTaiTucChange(newTabId, true);
             handleSoChange(newTabId);
+            switchTab(newTabId);
         }
 
         function updateTabTitle(input, tabId) {
             const btn = document.getElementById(`btn_${tabId}`);
-            if (btn) btn.innerHTML = `${input.value} <span class="close-tab-span" onclick="closeSoTab(event, '${tabId}')">×</span>`;
+            if (btn) {
+                if (btn.firstChild && btn.firstChild.nodeType === Node.TEXT_NODE) {
+                    btn.firstChild.nodeValue = `${input.value} `;
+                } else {
+                    btn.innerHTML = `${input.value} <span class="close-tab-span" onclick="closeSoTab(event, '${tabId}')">×</span>`;
+                }
+            }
             appData.soData[tabId].name = input.value;
+            fixedCostsDirty = true;
             if (activeTabId === 'summary') {
                 renderFixedCostsSection(); renderSummary();
             }
@@ -481,8 +524,8 @@
         }
 
         function renderSoTable(tabId) {
+            soTableDirty[tabId] = false;
             const tbody = document.getElementById(`lai_thang_${tabId}`);
-            tbody.innerHTML = '';
 
             const thTransfer = document.getElementById(`th_transfer_${tabId}`);
             const isTaiTuc = appData.soData[tabId].isTaiTuc;
@@ -499,36 +542,44 @@
 
             if (!appData.transferred.so[tabId]) appData.transferred.so[tabId] = {};
             const currentMonthStr = getMonthStr(new Date()); // Lấy tháng hiện tại
+            const rowsHtml = [];
 
             milestones.forEach((m) => {
-                const tr = document.createElement('tr');
-
+                let rowClass = '';
                 let firstColHtml = '';
                 if (isTaiTuc) {
                     // Nếu là tái tục: Tự động highlight tháng cũ & hiện tại
                     if (m.monthStr <= currentMonthStr) {
-                        tr.classList.add('row-transferred');
+                        rowClass = ' class="row-transferred"';
                     }
                     firstColHtml = `<td class="text-center" style="color: #1565c0; font-weight: bold;">${formatNumber(m.capitalForMonth)}</td>`;
                 } else {
                     const isChecked = appData.transferred.so[tabId][m.monthStr] ? 'checked' : '';
-                    if (isChecked) tr.classList.add('row-transferred');
-                    firstColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferSo('${tabId}', '${m.monthStr}', this.checked)"></td>`;
+                    if (isChecked) rowClass = ' class="row-transferred"';
+                    firstColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferSo('${tabId}', '${m.monthStr}', this.checked, this)"></td>`;
                 }
 
-                tr.innerHTML = `
+                rowsHtml.push(`<tr${rowClass}>
                     ${firstColHtml}
                     <td class="text-center font-bold">${formatDisplayMonth(m.monthStr)}</td>
                     <td class="text-center" style="color: red; font-weight: bold;">${formatNumber(m.roundedInterest)}</td>
                     <td class="text-center">${m.days}</td>
-                `;
-                tbody.appendChild(tr);
+                </tr>`);
             });
+
+            tbody.innerHTML = rowsHtml.join('');
         }
 
-        function toggleTransferSo(tabId, monthStr, isChecked) {
+        function toggleTransferSo(tabId, monthStr, isChecked, checkboxEl = null) {
             if (!appData.transferred.so[tabId]) appData.transferred.so[tabId] = {};
             appData.transferred.so[tabId][monthStr] = isChecked;
+            if (checkboxEl) {
+                const tr = checkboxEl.closest('tr');
+                if (tr) {
+                    tr.classList.toggle('row-transferred', isChecked);
+                    return;
+                }
+            }
             renderSoTable(tabId);
         }
 
@@ -554,7 +605,6 @@
         function renderTkTab() {
             // Render section Kế Hoạch
             const tbody = document.getElementById('tk_table_body');
-            tbody.innerHTML = '';
 
             if (appData.tkData.length === 0) {
                 appData.tkData.push({ id: generateId(), monthStr: getDateStr(new Date()), target: 0, term: '' });
@@ -563,15 +613,13 @@
             // Sắp xếp theo ngày tăng dần
             appData.tkData.sort((a, b) => a.monthStr.localeCompare(b.monthStr));
 
+            const rowsHtml = [];
             appData.tkData.forEach((row) => {
-                const tr = document.createElement('tr');
-                tr.id = `row_tk_plan_${row.id}`;
                 const isChecked = appData.transferred.tkPlan[row.id] ? 'checked' : '';
-                if (isChecked) tr.classList.add('row-transferred');
-
+                const rowClass = isChecked ? ' class="row-transferred"' : '';
                 const dateVal = normalizeIsoDate(row.monthStr);
 
-                tr.innerHTML = `
+                rowsHtml.push(`<tr id="row_tk_plan_${row.id}"${rowClass}>
                     <td class="text-center"><input type="checkbox" class="chk-box" ${isChecked} onchange="toggleTransferTkPlan('${row.id}', this.checked)"></td>
                     <td>${buildTkDateInputHtml(dateVal, 'plan', row.id, false)}</td>
                     <td><input type="text" class="user-input text-center" value="${formatNumber(row.target)}" onfocus="this.select()" onchange="updateTkRow('${row.id}', 'target', this.value)"></td>
@@ -579,9 +627,9 @@
                     <td class="text-center">
                         <button class="action-btn" onclick="removeTkRow('${row.id}')">Xóa</button>
                     </td>
-                `;
-                tbody.appendChild(tr);
+                </tr>`);
             });
+            tbody.innerHTML = rowsHtml.join('');
 
             // Gọi render luôn cho section Quản lý TK
             renderTkAccounts();
@@ -651,17 +699,19 @@
             const items = Array.from(summary.querySelectorAll('.tk-summary-item'));
             if (items.length === 0) return;
 
-            summary.style.fontSize = `${TK_SUMMARY_BASE_FONT_PX}px`;
-
             const style = window.getComputedStyle(summary);
             const paddingX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
             const availableWidth = currentClientWidth - paddingX - 1;
             if (availableWidth <= 0) return;
 
-            const maxLineWidth = items.reduce((maxW, item) => {
+            summary.style.fontSize = `${TK_SUMMARY_BASE_FONT_PX}px`;
+
+            const measureMaxWidth = () => items.reduce((maxW, item) => {
                 const w = Math.max(item.scrollWidth, item.getBoundingClientRect().width);
                 return w > maxW ? w : maxW;
             }, 0);
+
+            const maxLineWidth = measureMaxWidth();
 
             if (maxLineWidth > availableWidth) {
                 let targetPx = Math.max(
@@ -671,10 +721,11 @@
                 summary.style.fontSize = `${targetPx}px`;
 
                 let guard = 0;
-                while (guard < 10 && targetPx > TK_SUMMARY_MIN_FONT_PX) {
-                    const stillOverflows = items.some(item => Math.max(item.scrollWidth, item.getBoundingClientRect().width) > availableWidth + 0.5);
-                    if (!stillOverflows) break;
-                    targetPx = Math.max(TK_SUMMARY_MIN_FONT_PX, Math.round((targetPx - 0.2) * 10) / 10);
+                while (guard < 3 && targetPx > TK_SUMMARY_MIN_FONT_PX) {
+                    const currentMaxW = measureMaxWidth();
+                    if (currentMaxW <= availableWidth + 0.5) break;
+                    const scaled = Math.floor((availableWidth / currentMaxW) * targetPx * 10) / 10;
+                    targetPx = Math.max(TK_SUMMARY_MIN_FONT_PX, Math.min(scaled, Math.round((targetPx - 0.2) * 10) / 10));
                     summary.style.fontSize = `${targetPx}px`;
                     guard++;
                 }
@@ -709,66 +760,65 @@
 
         function renderTkAccounts() {
             const tbody = document.getElementById('tk_accounts_body');
-            tbody.innerHTML = '';
 
             let tongVon = 0;
             let tongLai = 0;
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
-            // Tự động tính "KẾT THÚC" và sắp xếp theo ngày kết thúc tăng dần
-            appData.tkAccounts.forEach(acc => {
-                acc._sortValue = Infinity; // Mặc định đẩy xuống cuối nếu không có ngày kết thúc
-                if (acc.start && acc.term) {
-                    const startD = new Date(acc.start);
-                    if (!isNaN(startD)) {
-                        const endD = new Date(startD);
-                        endD.setUTCMonth(endD.getUTCMonth() + parseInt(acc.term));
-                        acc.end = endD.toLocaleDateString('vi-VN'); // Giữ nguyên để hiển thị giao diện
-                        acc._sortValue = endD.getTime(); // Lưu timestamp ẩn để sort chính xác
+            // Tự động tính "KẾT THÚC" và sắp xếp theo ngày kết thúc tăng dần (parse Date 1 lần/dòng)
+            const entries = appData.tkAccounts.map(acc => {
+                let sortValue = Infinity; // Mặc định đẩy xuống cuối nếu không có ngày kết thúc
+                let startD = null;
+                let actualEndD = null;
+                let isExpired = false;
+
+                if (acc.start) {
+                    const parsedStart = new Date(acc.start);
+                    if (!isNaN(parsedStart)) {
+                        startD = parsedStart;
+                        if (acc.term) {
+                            const endD = new Date(startD);
+                            endD.setUTCMonth(endD.getUTCMonth() + parseInt(acc.term));
+                            acc.end = VN_DATE_FORMATTER.format(endD); // Giữ nguyên định dạng giao diện
+                            sortValue = endD.getTime(); // Timestamp chuẩn để sort
+                            endD.setHours(0, 0, 0, 0);
+                            actualEndD = endD;
+                            if (today >= actualEndD) {
+                                isExpired = true;
+                            }
+                        } else if (acc.capital > 0 && acc.rate > 0) {
+                            const endD = new Date(startD);
+                            endD.setUTCMonth(endD.getUTCMonth() + parseInt(acc.term));
+                            endD.setHours(0, 0, 0, 0);
+                            actualEndD = endD;
+                        }
                     }
                 }
+                return { acc, sortValue, startD, actualEndD, isExpired };
             });
-            // Sắp xếp chuẩn xác thông qua số timestamp tăng dần
-            appData.tkAccounts.sort((a, b) => a._sortValue - b._sortValue);
 
-            appData.tkAccounts.forEach(acc => {
+            // Sắp xếp chuẩn xác thông qua số timestamp tăng dần
+            entries.sort((a, b) => a.sortValue - b.sortValue);
+            appData.tkAccounts = entries.map(e => e.acc);
+
+            const isMerging = appData.isMergingTk;
+            const disabledAttr = isMerging ? 'disabled' : '';
+            const rowsHtml = [];
+
+            entries.forEach(({ acc, startD, actualEndD, isExpired }) => {
                 tongVon += acc.capital;
 
                 let laiTamTinh = 0;
-                let isExpired = false;
-
-                if (acc.start && acc.term) {
-                    const startD = new Date(acc.start);
-                    if (!isNaN(startD)) {
-                        const actualEndD = new Date(startD);
-                        actualEndD.setUTCMonth(actualEndD.getUTCMonth() + parseInt(acc.term));
-                        actualEndD.setHours(0, 0, 0, 0);
-                        if (today >= actualEndD) {
-                            isExpired = true;
-                        }
+                if (startD && acc.capital > 0 && acc.rate > 0 && today > startD) {
+                    let calcDate = today;
+                    // Nếu ngày hiện tại lớn hơn hoặc bằng ngày kết thúc -> Ngưng tính lãi
+                    if (actualEndD && today >= actualEndD) {
+                        calcDate = actualEndD;
                     }
-                }
-
-                if (acc.start && acc.capital > 0 && acc.rate > 0) {
-                    const startD = new Date(acc.start);
-                    if (!isNaN(startD) && today > startD) {
-                        let calcDate = today;
-
-                        // Tính chính xác ngày kết thúc để đối chiếu
-                        const actualEndD = new Date(startD);
-                        actualEndD.setUTCMonth(actualEndD.getUTCMonth() + parseInt(acc.term));
-                        actualEndD.setHours(0, 0, 0, 0);
-
-                        // Nếu ngày hiện tại lớn hơn hoặc bằng ngày kết thúc -> Ngưng tính lãi
-                        if (today >= actualEndD) {
-                            calcDate = actualEndD;
-                        }
-
-                        const diffTime = calcDate - startD;
-                        const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
-                        laiTamTinh = (acc.capital * (acc.rate / 100) / 365) * days;
-                    }
+                    const diffTime = calcDate - startD;
+                    const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
+                    laiTamTinh = (acc.capital * (acc.rate / 100) / 365) * days;
                 }
 
                 // Chỉ cộng dồn nếu KHÔNG check Lãi Tháng
@@ -776,45 +826,45 @@
                     tongLai += laiTamTinh;
                 }
 
-                const tr = document.createElement('tr');
-                tr.id = `row_tk_acc_${acc.id}`;
-                if (appData.isMergingTk && appData.mergeSelections[acc.id]) {
-                    tr.style.backgroundColor = '#fff9c4'; // Highlight dòng được chọn để merge
+                let rowAttrs = `id="row_tk_acc_${acc.id}" data-expired="${isExpired ? '1' : '0'}"`;
+                if (isMerging && appData.mergeSelections[acc.id]) {
+                    rowAttrs += ' style="background-color: #fff9c4;"'; // Highlight dòng được chọn để merge
                 } else if (isExpired) {
-                    tr.classList.add('row-expired'); // Highlight dòng Đáo Hạn
+                    rowAttrs += ' class="row-expired"'; // Highlight dòng Đáo Hạn
                 }
 
                 let mergeColHtml = '';
-                if (appData.isMergingTk) {
+                if (isMerging) {
                     const checked = appData.mergeSelections[acc.id] ? 'checked' : '';
-                    mergeColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${checked} onchange="toggleMergeSelect('${acc.id}', this.checked)"></td>`;
+                    mergeColHtml = `<td class="text-center"><input type="checkbox" class="chk-box" ${checked} onchange="toggleMergeSelect('${acc.id}', this.checked, this)"></td>`;
                 }
 
-                tr.innerHTML = `
+                rowsHtml.push(`<tr ${rowAttrs}>
                     ${mergeColHtml}
-                    <td><input type="text" class="user-input text-center" value="${formatNumber(acc.capital)}" onfocus="this.select()" onchange="updateTkAccountRow('${acc.id}', 'capital', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
-                    <td><input type="number" step="0.1" class="user-input text-center-input" value="${acc.rate}" onchange="updateTkAccountRow('${acc.id}', 'rate', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
-                    <td>${buildTkDateInputHtml(acc.start, 'account', acc.id, appData.isMergingTk)}</td>
-                    <td><input type="number" class="user-input text-center-input" value="${acc.term}" onchange="updateTkAccountRow('${acc.id}', 'term', this.value)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td><input type="text" class="user-input text-center" value="${formatNumber(acc.capital)}" onfocus="this.select()" onchange="updateTkAccountRow('${acc.id}', 'capital', this.value)" ${disabledAttr}></td>
+                    <td><input type="number" step="0.1" class="user-input text-center-input" value="${acc.rate}" onchange="updateTkAccountRow('${acc.id}', 'rate', this.value)" ${disabledAttr}></td>
+                    <td>${buildTkDateInputHtml(acc.start, 'account', acc.id, isMerging)}</td>
+                    <td><input type="number" class="user-input text-center-input" value="${acc.term}" onchange="updateTkAccountRow('${acc.id}', 'term', this.value)" ${disabledAttr}></td>
                     <td class="text-center" style="font-weight: bold; color: #555;">${acc.end || '---'}</td>
                     <td class="text-center" style="color: #1976D2; font-weight: bold;">${formatNumber(laiTamTinh)}</td>
-                    <td><input type="text" class="user-input text-left-input" value="${acc.note}" onchange="updateTkAccountRow('${acc.id}', 'note', this.value)" style="font-weight: normal; color: #333;" ${appData.isMergingTk ? 'disabled' : ''}></td>
-                    <td class="text-center"><input type="checkbox" class="chk-box" ${acc.isLaiThang ? 'checked' : ''} onchange="updateTkAccountRow('${acc.id}', 'isLaiThang', this.checked)" ${appData.isMergingTk ? 'disabled' : ''}></td>
+                    <td><input type="text" class="user-input text-left-input" value="${acc.note}" onchange="updateTkAccountRow('${acc.id}', 'note', this.value)" style="font-weight: normal; color: #333;" ${disabledAttr}></td>
+                    <td class="text-center"><input type="checkbox" class="chk-box" ${acc.isLaiThang ? 'checked' : ''} onchange="updateTkAccountRow('${acc.id}', 'isLaiThang', this.checked)" ${disabledAttr}></td>
                     <td class="text-center">
-                        <button class="action-btn" onclick="removeTkAccountRow('${acc.id}')" ${appData.isMergingTk ? 'disabled' : ''}>Xóa</button>
+                        <button class="action-btn" onclick="removeTkAccountRow('${acc.id}')" ${disabledAttr}>Xóa</button>
                     </td>
-                `;
-                tbody.appendChild(tr);
+                </tr>`);
             });
+
+            tbody.innerHTML = rowsHtml.join('');
 
             document.getElementById('tk_acc_summary').innerHTML = `<span class="tk-summary-item">TỔNG VỐN: ${formatNumber(tongVon)}</span><span class="tk-summary-item">TỔNG LÃI TẠM TÍNH ĐẾN HIỆN TẠI: ${formatNumber(tongLai)}</span><span class="tk-summary-item">SỐ LƯỢNG SỔ TK: ${appData.tkAccounts.length}</span>`;
             initTkSummaryObserver();
             fitTkSummaryFontSize(true);
 
             // Toggle UI Merge
-            document.getElementById('th_merge_tk').style.display = appData.isMergingTk ? 'table-cell' : 'none';
+            document.getElementById('th_merge_tk').style.display = isMerging ? 'table-cell' : 'none';
             const controls = document.getElementById('tk_merge_controls');
-            if (appData.isMergingTk) {
+            if (isMerging) {
                 controls.innerHTML = `
                     <button class="done-btn" onclick="finishMergeTkAccounts()">Done</button>
                     <button class="cancel-btn" onclick="cancelMergeTkAccounts()">Cancel</button>
@@ -869,8 +919,23 @@
             renderTkAccounts();
         }
 
-        function toggleMergeSelect(id, isChecked) {
+        function toggleMergeSelect(id, isChecked, checkboxEl = null) {
             appData.mergeSelections[id] = isChecked;
+            const tr = (checkboxEl && checkboxEl.closest('tr')) || document.getElementById(`row_tk_acc_${id}`);
+            if (tr) {
+                const cb = checkboxEl || tr.querySelector('input[type="checkbox"]');
+                if (cb) cb.checked = Boolean(isChecked);
+                if (isChecked) {
+                    tr.classList.remove('row-expired');
+                    tr.style.backgroundColor = '#fff9c4';
+                } else {
+                    tr.style.backgroundColor = '';
+                    if (tr.dataset.expired === '1') {
+                        tr.classList.add('row-expired');
+                    }
+                }
+                return;
+            }
             renderTkAccounts();
         }
 
@@ -1013,14 +1078,19 @@
             renderSummary();
         }
 
-        function renderFixedCostsSection() {
+        function renderFixedCostsSection(force = false) {
             document.getElementById('global_income').value = formatNumber(appData.tongDauVao);
+            const sec = document.getElementById('fixed_costs_section');
+            if (!force && sec && sec.style.display === 'none') {
+                fixedCostsDirty = true;
+                return;
+            }
+            fixedCostsDirty = false;
             const tbody = document.getElementById('fixed_costs_tbody');
-            tbody.innerHTML = '';
+            const rowsHtml = [];
 
             appData.fixedCosts.forEach(cost => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
+                rowsHtml.push(`<tr>
                     <td><input type="text" class="user-input text-left-input" value="${cost.name}" onchange="updateFixedCost('${cost.id}', 'name', this.value)"></td>
                     <td><input type="text" class="user-input text-center" value="${formatNumber(cost.amount)}" onfocus="this.select()" onchange="updateFixedCost('${cost.id}', 'amount', this.value)"></td>
                     <td class="text-center"><input type="checkbox" class="chk-box" ${cost.isCum ? 'checked' : ''} onchange="updateFixedCost('${cost.id}', 'isCum', this.checked)"></td>
@@ -1032,8 +1102,7 @@
                         </select>
                     </td>
                     <td class="text-center"><button class="action-btn" onclick="removeFixedCost('${cost.id}')">Xóa</button></td>
-                `;
-                tbody.appendChild(tr);
+                </tr>`);
             });
 
             const currentMonthStr = getMonthStr(new Date());
@@ -1044,9 +1113,7 @@
                 let sId = 'tk';
                 let isC = appData.autoRowSettings[sId]?.isCum !== undefined ? appData.autoRowSettings[sId].isCum : true;
                 let typ = appData.autoRowSettings[sId]?.type || '-';
-                const tr = document.createElement('tr');
-                tr.className = 'auto-row';
-                tr.innerHTML = `
+                rowsHtml.push(`<tr class="auto-row">
                     <td><input type="text" class="user-input text-left-input readonly-text" value="TK HD"></td>
                     <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(tkTarget)}"></td>
                     <td class="text-center"><input type="checkbox" class="chk-box" ${isC ? 'checked' : ''} onchange="updateAutoRowSetting('${sId}', 'isCum', this.checked)"></td>
@@ -1058,8 +1125,7 @@
                         </select>
                     </td>
                     <td class="text-center"><i>(T${currentMonthStr.split('-')[1]})</i></td>
-                `;
-                tbody.appendChild(tr);
+                </tr>`);
             }
 
             // Render Auto Row for Sổ
@@ -1075,17 +1141,13 @@
                         let splits = appData.soSplits[tabId] || [];
                         let hasSplits = splits.length > 0;
 
-                        const tr = document.createElement('tr');
-                        tr.className = 'auto-row';
-
                         if (hasSplits) {
-                            tr.innerHTML = `
+                            rowsHtml.push(`<tr class="auto-row">
                                 <td><input type="text" class="user-input text-left-input readonly-text" value="${name}"></td>
                                 <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(interest)}"></td>
                                 <td colspan="2" class="text-center" style="color: #666; font-style: italic;">(Đã tách lợi tức)</td>
                                 <td class="text-center"><button class="split-btn" onclick="openSplitModal('${tabId}')">✂ Split</button></td>
-                            `;
-                            tbody.appendChild(tr);
+                            </tr>`);
 
                             let totalPercent = 0;
                             let calculatedSplits = getCalculatedSplits(interest, splits); // Gọi Helper
@@ -1097,9 +1159,7 @@
                                 let spTyp = appData.autoRowSettings[splitId]?.type || '-';
                                 let spInterest = calculatedSplits.parts[spIdx]; // Dùng số đã bù trừ
 
-                                const spTr = document.createElement('tr');
-                                spTr.className = 'auto-row';
-                                spTr.innerHTML = `
+                                rowsHtml.push(`<tr class="auto-row">
                                     <td><input type="text" class="user-input text-left-input readonly-text" value="&nbsp;&nbsp;↳ ${sp.name}"></td>
                                     <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(spInterest)}"></td>
                                     <td class="text-center"><input type="checkbox" class="chk-box" ${spIsC ? 'checked' : ''} onchange="updateAutoRowSetting('${splitId}', 'isCum', this.checked)"></td>
@@ -1111,8 +1171,7 @@
                                         </select>
                                     </td>
                                     <td class="text-center"></td>
-                                `;
-                                tbody.appendChild(spTr);
+                                </tr>`);
                             });
 
                             if (totalPercent < 100) {
@@ -1121,9 +1180,7 @@
                                 let rmTyp = appData.autoRowSettings[remainId]?.type || '-';
                                 let rmInterest = calculatedSplits.remain; // Dùng số Còn lại đã bù trừ
 
-                                const rmTr = document.createElement('tr');
-                                rmTr.className = 'auto-row';
-                                rmTr.innerHTML = `
+                                rowsHtml.push(`<tr class="auto-row">
                                     <td><input type="text" class="user-input text-left-input readonly-text" value="&nbsp;&nbsp;↳ Còn lại"></td>
                                     <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(rmInterest)}"></td>
                                     <td class="text-center"><input type="checkbox" class="chk-box" ${rmIsC ? 'checked' : ''} onchange="updateAutoRowSetting('${remainId}', 'isCum', this.checked)"></td>
@@ -1135,12 +1192,11 @@
                                         </select>
                                     </td>
                                     <td class="text-center"></td>
-                                `;
-                                tbody.appendChild(rmTr);
+                                </tr>`);
                             }
 
                         } else {
-                            tr.innerHTML = `
+                            rowsHtml.push(`<tr class="auto-row">
                                 <td><input type="text" class="user-input text-left-input readonly-text" value="${name}"></td>
                                 <td><input type="text" class="user-input text-center readonly-text" value="${formatNumber(interest)}"></td>
                                 <td class="text-center"><input type="checkbox" class="chk-box" ${isC ? 'checked' : ''} onchange="updateAutoRowSetting('${sId}', 'isCum', this.checked)"></td>
@@ -1152,12 +1208,13 @@
                                     </select>
                                 </td>
                                 <td class="text-center"><button class="split-btn" onclick="openSplitModal('${tabId}')">✂ Split</button></td>
-                            `;
-                            tbody.appendChild(tr);
+                            </tr>`);
                         }
                     }
                 }
             });
+
+            tbody.innerHTML = rowsHtml.join('');
         }
 
         function addFixedCostRow() {
@@ -1256,12 +1313,12 @@
 
         function renderSplitModalBody() {
             const tbody = document.getElementById('split_modal_body');
-            tbody.innerHTML = '';
             let calculatedPreview = getCalculatedSplits(currentSplitPreviewAmount, currentSplitDataTemp);
+            const rowsHtml = [];
             currentSplitDataTemp.forEach((sp, idx) => {
                 let fee = sp.fee || 0;
                 let amount = calculatedPreview.parts[idx];
-                tbody.innerHTML += `
+                rowsHtml.push(`
                     <tr>
                         <td><input type="text" class="user-input text-left-input" value="${sp.name}" onchange="updateSplitTemp(${idx}, 'name', this.value)"></td>
                         <td><input type="number" step="0.1" class="user-input text-center-input" value="${sp.percent}" onchange="updateSplitTemp(${idx}, 'percent', this.value)"></td>
@@ -1269,8 +1326,9 @@
                         <td class="text-center" style="font-weight:bold; color:#1565c0; padding-right:10px;">${formatNumber(amount)}</td>
                         <td class="text-center"><button class="action-btn" onclick="removeSplitTempRow(${idx})">Xóa</button></td>
                     </tr>
-                `;
+                `);
             });
+            tbody.innerHTML = rowsHtml.join('');
         }
 
         function addSplitTempRow() {
@@ -1354,22 +1412,81 @@
             return list;
         }
 
-        function getCostValue(costObj, monthStr) {
+        function buildSummaryCalcCache(allCosts, currentMonthStr) {
+            const tkTargetByMonth = Object.create(null);
+            for (let i = 0; i < appData.tkData.length; i++) {
+                const row = appData.tkData[i];
+                if (row.monthStr) {
+                    const ym = row.monthStr.substring(0, 7);
+                    tkTargetByMonth[ym] = (tkTargetByMonth[ym] || 0) + row.target;
+                }
+            }
+
+            const soInterestByTab = Object.create(null);
+            const seenTabs = new Set();
+            for (let i = 0; i < allCosts.length; i++) {
+                const c = allCosts[i];
+                if (c.tabId && !seenTabs.has(c.tabId)) {
+                    seenTabs.add(c.tabId);
+                    const milestones = getSoMilestones(c.tabId);
+                    const map = Object.create(null);
+                    for (let j = 0; j < milestones.length; j++) {
+                        const m = milestones[j];
+                        map[m.monthStr] = (map[m.monthStr] || 0) + m.roundedInterest;
+                    }
+                    soInterestByTab[c.tabId] = map;
+                }
+            }
+
+            const splitCache = Object.create(null);
+            return {
+                currentMonthStr,
+                tkTargetByMonth,
+                soInterestByTab,
+                splitCache,
+                getSoInterest(tabId, monthStr) {
+                    const tabMap = soInterestByTab[tabId];
+                    let totalInterest = (tabMap && tabMap[monthStr]) || 0;
+                    if (totalInterest === 0 && monthStr <= currentMonthStr) {
+                        if (appData.historicalSoInterest && appData.historicalSoInterest[tabId] && appData.historicalSoInterest[tabId][monthStr]) {
+                            return appData.historicalSoInterest[tabId][monthStr];
+                        }
+                    }
+                    return totalInterest;
+                },
+                getSplits(tabId, monthStr) {
+                    const key = `${tabId}|${monthStr}`;
+                    if (splitCache[key] === undefined) {
+                        const totalInt = this.getSoInterest(tabId, monthStr);
+                        splitCache[key] = getCalculatedSplits(totalInt, appData.soSplits[tabId] || []);
+                    }
+                    return splitCache[key];
+                }
+            };
+        }
+
+        function getCostValue(costObj, monthStr, calcCache = null) {
             if (!costObj.isDynamic) {
                 return (costObj.monthlyValues && costObj.monthlyValues[monthStr] !== undefined)
                     ? costObj.monthlyValues[monthStr]
                     : costObj.staticAmount;
             }
-            if (costObj.dynamicSource === 'tk') return getTkTargetForMonth(monthStr);
-            if (costObj.dynamicSource === 'so') return calculateSoInterestForMonth(costObj.tabId, monthStr);
+            if (costObj.dynamicSource === 'tk') {
+                return calcCache ? (calcCache.tkTargetByMonth[monthStr] || 0) : getTkTargetForMonth(monthStr);
+            }
+            if (costObj.dynamicSource === 'so') {
+                return calcCache ? calcCache.getSoInterest(costObj.tabId, monthStr) : calculateSoInterestForMonth(costObj.tabId, monthStr);
+            }
             if (costObj.dynamicSource === 'so_split') {
-                let totalInt = calculateSoInterestForMonth(costObj.tabId, monthStr);
-                let calculated = getCalculatedSplits(totalInt, appData.soSplits[costObj.tabId] || []);
+                let calculated = calcCache
+                    ? calcCache.getSplits(costObj.tabId, monthStr)
+                    : getCalculatedSplits(calculateSoInterestForMonth(costObj.tabId, monthStr), appData.soSplits[costObj.tabId] || []);
                 return calculated.parts[costObj.splitIndex];
             }
             if (costObj.dynamicSource === 'so_split_remain') {
-                let totalInt = calculateSoInterestForMonth(costObj.tabId, monthStr);
-                let calculated = getCalculatedSplits(totalInt, appData.soSplits[costObj.tabId] || []);
+                let calculated = calcCache
+                    ? calcCache.getSplits(costObj.tabId, monthStr)
+                    : getCalculatedSplits(calculateSoInterestForMonth(costObj.tabId, monthStr), appData.soSplits[costObj.tabId] || []);
                 return calculated.remain;
             }
             return 0;
@@ -1410,10 +1527,13 @@
         }
 
         // Tự động đóng tooltip khi click ra ngoài
-        document.addEventListener('click', function (event) {
-            const wrapper = document.getElementById('summary_note_wrapper');
-            if (wrapper && wrapper.classList.contains('show')) {
-                wrapper.classList.remove('show');
+        let cachedSummaryNoteWrapper = null;
+        document.addEventListener('click', function () {
+            if (!cachedSummaryNoteWrapper) {
+                cachedSummaryNoteWrapper = document.getElementById('summary_note_wrapper');
+            }
+            if (cachedSummaryNoteWrapper && cachedSummaryNoteWrapper.classList.contains('show')) {
+                cachedSummaryNoteWrapper.classList.remove('show');
             }
         });
 
@@ -1435,6 +1555,7 @@
         function renderSummary() {
             const viewMode = parseInt(document.getElementById('view_filter').value);
             const currentD = new Date();
+            const currentMonthStr = getMonthStr(currentD);
 
             let baseD = new Date(currentD.getFullYear(), currentD.getMonth() - 1, 1);
             let monthsToCalc = [];
@@ -1444,16 +1565,18 @@
             }
 
             let monthsToRender = [];
-            if (viewMode === 1) monthsToRender.push(getMonthStr(currentD));
+            if (viewMode === 1) monthsToRender.push(currentMonthStr);
             else monthsToRender = monthsToCalc;
 
             const thRow = document.getElementById('summary_th_row');
-            thRow.innerHTML = '<th>Hạng mục</th>';
+            const thParts = ['<th>Hạng mục</th>'];
             monthsToRender.forEach(mStr => {
-                thRow.innerHTML += `<th>${formatDisplayMonth(mStr)}</th>`;
+                thParts.push(`<th>${formatDisplayMonth(mStr)}</th>`);
             });
+            thRow.innerHTML = thParts.join('');
 
             const allCosts = getAllDistinctCosts();
+            const calcCache = buildSummaryCalcCache(allCosts, currentMonthStr);
 
             let matrixData = {
                 rows1: [], row2SumChi: {}, rowSumThu: {}, row3ThieuDau: {},
@@ -1468,7 +1591,7 @@
                 let tongChi = 0; let tongThuPlus = 0; let beChuyen = 0;
 
                 allCosts.forEach((c, idx) => {
-                    const val = getCostValue(c, mStr);
+                    const val = getCostValue(c, mStr, calcCache);
                     matrixData.rows1[idx].vals[mStr] = val;
                     if (c.type === '-') tongChi += val;
                     if (c.type === '+') tongThuPlus += val;
@@ -1496,99 +1619,89 @@
                 matrixData.row5Ton[mStr] = ton;
 
                 previousTon = ton;
-                lastCalculatedThieuDau = Object.assign({}, matrixData.row3ThieuDau);
             });
+            lastCalculatedThieuDau = Object.assign({}, matrixData.row3ThieuDau);
 
             const tbody = document.getElementById('summary_tb_row');
-            tbody.innerHTML = '';
+            const tbodyParts = [];
+            const navPlaceholderText = formatNumber(appData.tongDauVao);
 
             // ROW 0: NAV
-            let tr0 = document.createElement('tr');
-            tr0.setAttribute('style', 'background:#e3f2fd;');
-            tr0.innerHTML = `<td><strong style="color:#1565c0;">Tổng đầu vào (NAV)</strong></td>`;
+            tbodyParts.push('<tr style="background:#e3f2fd;"><td><strong style="color:#1565c0;">Tổng đầu vào (NAV)</strong></td>');
             monthsToRender.forEach(mStr => {
                 let val = appData.manualNav[mStr] !== undefined ? appData.manualNav[mStr] : '';
-                let placeholderText = formatNumber(appData.tongDauVao);
-                tr0.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${placeholderText}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualNav('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#e3f2fd;"></td>`;
+                tbodyParts.push(`<td><input type="text" class="user-input text-center" placeholder="${navPlaceholderText}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualNav('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#e3f2fd;"></td>`);
             });
-            tbody.appendChild(tr0);
+            tbodyParts.push('</tr>');
 
             // ROWS 1: CHI PHÍ
             allCosts.forEach((c, idx) => {
                 if (c.type === '!') return;
-                let tr = document.createElement('tr');
-                tr.innerHTML = `<td>${c.name} ${c.type === '+' ? '[+]' : ''}</td>`;
+                const staticPlaceholder = !c.isDynamic ? formatNumber(c.staticAmount) : '';
+                tbodyParts.push(`<tr><td>${c.name} ${c.type === '+' ? '[+]' : ''}</td>`);
                 monthsToRender.forEach(mStr => {
                     let tdVal = matrixData.rows1[idx].vals[mStr];
                     if (!c.isDynamic) { // Render thẻ Input cho Chi phí cố định
                         let actualInputVal = (c.monthlyValues && c.monthlyValues[mStr] !== undefined) ? c.monthlyValues[mStr] : '';
-                        tr.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(c.staticAmount)}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999;"></td>`;
+                        tbodyParts.push(`<td><input type="text" class="user-input text-center" placeholder="${staticPlaceholder}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999;"></td>`);
                     } else { // Text cho các nguồn tự động (TK, Sổ...)
-                        tr.innerHTML += `<td class="text-center">${formatNumber(tdVal)}</td>`;
+                        tbodyParts.push(`<td class="text-center">${formatNumber(tdVal)}</td>`);
                     }
                 });
-                tbody.appendChild(tr);
+                tbodyParts.push('</tr>');
             });
 
-            let tr2 = document.createElement('tr');
-            tr2.className = 'total-row';
-            tr2.innerHTML = `<td>TỔNG CHI PHÍ (-)</td>`;
+            tbodyParts.push('<tr class="total-row"><td>TỔNG CHI PHÍ (-)</td>');
             monthsToRender.forEach(mStr => {
-                tr2.innerHTML += `<td class="text-center" style="color:#b71c1c;">${formatNumber(matrixData.row2SumChi[mStr])}</td>`;
+                tbodyParts.push(`<td class="text-center" style="color:#b71c1c;">${formatNumber(matrixData.row2SumChi[mStr])}</td>`);
             });
-            tbody.appendChild(tr2);
+            tbodyParts.push('</tr>');
 
-            let tr3 = document.createElement('tr');
-            tr3.className = 'highlight-row';
-            tr3.innerHTML = `<td>Thiếu đầu tháng</td>`;
+            tbodyParts.push('<tr class="highlight-row"><td>Thiếu đầu tháng</td>');
             monthsToRender.forEach(mStr => {
                 let autoVal = matrixData.autoThieuDau[mStr];
                 let val = appData.manualThieuDau[mStr] !== undefined ? appData.manualThieuDau[mStr] : '';
-                tr3.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(autoVal)}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualThieuDau('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;"></td>`;
+                tbodyParts.push(`<td><input type="text" class="user-input text-center" placeholder="${formatNumber(autoVal)}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualThieuDau('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;"></td>`);
             });
-            tbody.appendChild(tr3);
+            tbodyParts.push('</tr>');
 
-            let tr4 = document.createElement('tr');
-            tr4.setAttribute('style', 'background:#fff3e0;');
-            tr4.innerHTML = `<td>Thiếu cuối tháng</td>`;
+            tbodyParts.push('<tr style="background:#fff3e0;"><td>Thiếu cuối tháng</td>');
             monthsToRender.forEach(mStr => {
                 let v = appData.manualDeficit[mStr] || 0;
-                tr4.innerHTML += `<td><input type="text" class="user-input text-center" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;" value="${formatNumber(v)}" onfocus="this.select()" onchange="updateManualDeficit('${mStr}', this.value)"></td>`;
+                tbodyParts.push(`<td><input type="text" class="user-input text-center" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;" value="${formatNumber(v)}" onfocus="this.select()" onchange="updateManualDeficit('${mStr}', this.value)"></td>`);
             });
-            tbody.appendChild(tr4);
+            tbodyParts.push('</tr>');
 
-            let tr5 = document.createElement('tr');
-            tr5.className = 'ton-row';
-            tr5.innerHTML = `<td>TỒN</td>`;
+            tbodyParts.push('<tr class="ton-row"><td>TỒN</td>');
             monthsToRender.forEach(mStr => {
                 let ton = matrixData.row5Ton[mStr];
-                tr5.innerHTML += `<td class="text-center ${ton < 0 ? 'profit-neg' : 'profit-pos'}">${formatNumber(ton)}</td>`;
+                tbodyParts.push(`<td class="text-center ${ton < 0 ? 'profit-neg' : 'profit-pos'}">${formatNumber(ton)}</td>`);
             });
-            tbody.appendChild(tr5);
+            tbodyParts.push('</tr>');
 
-            let tr6 = document.createElement('tr');
-            tr6.className = 'total-row';
-            tr6.innerHTML = `<td>Bé chuyển anh trước ngày 7</td>`;
+            tbodyParts.push('<tr class="total-row"><td>Bé chuyển anh trước ngày 7</td>');
             monthsToRender.forEach(mStr => {
-                tr6.innerHTML += `<td class="text-center">${formatNumber(matrixData.row6BeChuyen[mStr])}</td>`;
+                tbodyParts.push(`<td class="text-center">${formatNumber(matrixData.row6BeChuyen[mStr])}</td>`);
             });
-            tbody.appendChild(tr6);
+            tbodyParts.push('</tr>');
 
             allCosts.forEach((c, idx) => {
                 if (c.type !== '!') return;
-                let tr = document.createElement('tr');
-                tr.innerHTML = `<td>${c.name}</td>`;
+                const staticPlaceholder = !c.isDynamic ? formatNumber(c.staticAmount) : '';
+                tbodyParts.push(`<tr><td>${c.name}</td>`);
                 monthsToRender.forEach(mStr => {
                     let tdVal = matrixData.rows1[idx].vals[mStr];
                     if (!c.isDynamic) {
                         let actualInputVal = (c.monthlyValues && c.monthlyValues[mStr] !== undefined) ? c.monthlyValues[mStr] : '';
-                        tr.innerHTML += `<td><input type="text" class="user-input text-center" placeholder="${formatNumber(c.staticAmount)}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999; color:#777;"></td>`;
+                        tbodyParts.push(`<td><input type="text" class="user-input text-center" placeholder="${staticPlaceholder}" value="${formatNumber(actualInputVal)}" onfocus="this.select()" onchange="updateFixedCostMonthly('${c.id}', '${mStr}', this.value)" style="background:transparent; border:none; border-bottom: 1px dashed #999; color:#777;"></td>`);
                     } else {
-                        tr.innerHTML += `<td class="text-center" style="color:#777;">${formatNumber(tdVal)}</td>`;
+                        tbodyParts.push(`<td class="text-center" style="color:#777;">${formatNumber(tdVal)}</td>`);
                     }
                 });
-                tbody.appendChild(tr);
+                tbodyParts.push('</tr>');
             });
+
+            tbody.innerHTML = tbodyParts.join('');
         }
 
         // --- LƯU / NẠP DATA ---
@@ -1603,6 +1716,8 @@
             const nextMonthStr = getMonthStr(nextD);
 
             const allowedMonths = [prevMonthStr, currentMonthStr, nextMonthStr]; // M-1, M, M+1
+            const allowedMonthsSet = new Set(allowedMonths);
+            const activeSoTabsSet = new Set(activeSoTabs);
 
             // 1. Chốt cứng Thiếu đầu tháng của M-1, M và M+1 vào data save
             allowedMonths.forEach(mStr => {
@@ -1615,7 +1730,7 @@
             ['manualDeficit', 'manualThieuDau', 'manualNav'].forEach(field => {
                 if (appData[field]) {
                     Object.keys(appData[field]).forEach(key => {
-                        if (!allowedMonths.includes(key)) {
+                        if (!allowedMonthsSet.has(key)) {
                             delete appData[field][key];
                         }
                     });
@@ -1624,23 +1739,25 @@
 
             // 3. Dọn rác historicalSoInterest: Xóa sổ đã đóng, chỉ giữ 3 tháng (M-1, M, M+1) cho sổ còn sống
             Object.keys(appData.historicalSoInterest).forEach(tabId => {
-                if (!activeSoTabs.includes(tabId)) {
+                if (!activeSoTabsSet.has(tabId)) {
                     delete appData.historicalSoInterest[tabId];
                 } else {
                     Object.keys(appData.historicalSoInterest[tabId]).forEach(monthStr => {
-                        if (!allowedMonths.includes(monthStr)) {
+                        if (!allowedMonthsSet.has(monthStr)) {
                             delete appData.historicalSoInterest[tabId][monthStr];
                         }
                     });
                 }
             });
 
-            // Ghi nhận snapshot historicalSoInterest cho 3 tháng được cho phép
+            // Tính milestones 1 lần cho mỗi sổ còn sống để dùng chung bước 3 & 4
+            const milestonesByTab = Object.create(null);
             activeSoTabs.forEach(tabId => {
                 if (!appData.historicalSoInterest[tabId]) appData.historicalSoInterest[tabId] = {};
                 const milestones = getSoMilestones(tabId);
+                milestonesByTab[tabId] = milestones;
                 milestones.forEach(m => {
-                    if (allowedMonths.includes(m.monthStr) && m.roundedInterest > 0) {
+                    if (allowedMonthsSet.has(m.monthStr) && m.roundedInterest > 0) {
                         appData.historicalSoInterest[tabId][m.monthStr] = m.roundedInterest;
                     }
                 });
@@ -1649,13 +1766,13 @@
             // 4. Dọn rác transferred.so: Xóa check của sổ đã đóng, xóa check của tháng không tồn tại trong sổ
             if (appData.transferred && appData.transferred.so) {
                 Object.keys(appData.transferred.so).forEach(tabId => {
-                    if (!activeSoTabs.includes(tabId)) {
+                    if (!activeSoTabsSet.has(tabId)) {
                         delete appData.transferred.so[tabId];
                     } else {
-                        const milestones = getSoMilestones(tabId);
-                        const validMonths = milestones.map(m => m.monthStr);
+                        const milestones = milestonesByTab[tabId] || [];
+                        const validMonthsSet = new Set(milestones.map(m => m.monthStr));
                         Object.keys(appData.transferred.so[tabId]).forEach(monthStr => {
-                            if (!validMonths.includes(monthStr)) {
+                            if (!validMonthsSet.has(monthStr)) {
                                 delete appData.transferred.so[tabId][monthStr];
                             }
                         });
@@ -1665,11 +1782,18 @@
 
             // 5. Dọn rác transferred.tkPlan: Xóa trạng thái check của các dòng Kế hoạch TK đã bị xóa
             if (appData.transferred && appData.transferred.tkPlan) {
-                const validTkIds = appData.tkData.map(tk => tk.id);
+                const validTkIdsSet = new Set(appData.tkData.map(tk => tk.id));
                 Object.keys(appData.transferred.tkPlan).forEach(planId => {
-                    if (!validTkIds.includes(planId)) {
+                    if (!validTkIdsSet.has(planId)) {
                         delete appData.transferred.tkPlan[planId];
                     }
+                });
+            }
+
+            // Xóa trường tạm _sortValue nếu tồn tại từ dữ liệu cũ trước khi xuất JSON
+            if (Array.isArray(appData.tkAccounts)) {
+                appData.tkAccounts.forEach(acc => {
+                    if ('_sortValue' in acc) delete acc._sortValue;
                 });
             }
 
@@ -1683,6 +1807,7 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         function triggerLoad() { document.getElementById('file_loader').click(); }
@@ -1719,6 +1844,8 @@
             if (data.summaryNote !== undefined) appData.summaryNote = data.summaryNote; else appData.summaryNote = '';
 
             appData.isMergingTk = false; appData.mergeSelections = {}; // reset trạng thái merge
+            fixedCostsDirty = true;
+            for (const k in soTableDirty) delete soTableDirty[k];
             document.getElementById("so_container").innerHTML = '';
             const oldTabs = document.querySelectorAll("#tab_scroll_container button");
             oldTabs.forEach(t => t.remove());
@@ -1727,7 +1854,7 @@
 
             Object.keys(appData.soData).forEach(oldId => {
                 const so = appData.soData[oldId];
-                addNewSoTab(oldId, so);
+                addNewSoTab(oldId, so, { skipSwitch: true, deferTableRender: true });
                 const num = parseInt(oldId.replace('tab_so_', ''));
                 if (num > soTabCounter) soTabCounter = num;
             });
@@ -1838,7 +1965,7 @@
                 let step_num = i + 1;
 
                 // Chuẩn hóa format số hàng nghìn bằng dấu chấm
-                let val_str = val.toLocaleString('vi-VN').replace(/,/g, '.');
+                let val_str = VN_NUMBER_FORMATTER.format(val).replace(/,/g, '.');
                 col_output += `${desc}\t${val_str}\n`;
 
                 // Build chuỗi log cộng dồn
@@ -1853,7 +1980,7 @@
             }
 
             // Bước 3: Build Final Text
-            let final_total_str = current_total.toLocaleString('vi-VN').replace(/,/g, '.');
+            let final_total_str = VN_NUMBER_FORMATTER.format(current_total).replace(/,/g, '.');
             let calculation_output = calc_steps.join('\n');
             calculation_output += `\n\nTổng chi tiêu của đại ca là ${final_total_str} đồng ạ.`;
 
@@ -1865,21 +1992,22 @@
 
         // --- INIT ---
         document.addEventListener('DOMContentLoaded', () => {
-            addNewSoTab();
+            addNewSoTab(null, null, { skipSwitch: true, deferTableRender: true });
             switchTab('summary');
 
             const slider = document.getElementById('tab_scroll_container');
-            let isDown = false; let startX; let scrollLeft;
+            let isDown = false; let startX; let scrollLeft; let sliderOffsetLeft = 0;
             slider.addEventListener('mousedown', (e) => {
                 if (e.target.tagName.toLowerCase() === 'button' || e.target.tagName.toLowerCase() === 'span') return;
                 isDown = true; slider.classList.add('active');
-                startX = e.pageX - slider.offsetLeft; scrollLeft = slider.scrollLeft;
+                sliderOffsetLeft = slider.offsetLeft;
+                startX = e.pageX - sliderOffsetLeft; scrollLeft = slider.scrollLeft;
             });
             slider.addEventListener('mouseleave', () => { isDown = false; slider.classList.remove('active'); });
             slider.addEventListener('mouseup', () => { isDown = false; slider.classList.remove('active'); });
             slider.addEventListener('mousemove', (e) => {
                 if (!isDown) return; e.preventDefault();
-                const x = e.pageX - slider.offsetLeft;
+                const x = e.pageX - sliderOffsetLeft;
                 slider.scrollLeft = scrollLeft - (x - startX) * 2;
             });
 
