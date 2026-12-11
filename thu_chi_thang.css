@@ -940,17 +940,24 @@
 
             .tk-plan-wrapper table {
                 width: 100%;
-                min-width: 390px;
-                table-layout: fixed;
+                min-width: 540px;
+                table-layout: auto;
             }
 
+            .tk-plan-wrapper th,
             .tk-plan-wrapper td {
+                box-sizing: border-box;
+                white-space: nowrap;
+            }
+
+            .tk-plan-wrapper tbody td {
                 overflow: hidden;
+                padding: 5px 4px;
             }
 
             .tk-plan-wrapper thead th {
-                font-size: 10px;
-                padding: 6px 2px;
+                font-size: 12px;
+                padding: 6px 8px;
                 white-space: nowrap;
             }
 
@@ -968,11 +975,11 @@
                 overflow: hidden;
             }
 
-            .tk-plan-wrapper .col-tk-transfer { width: 15%; min-width: 0; }
-            .tk-plan-wrapper .col-tk-month { width: 26%; min-width: 0; }
-            .tk-plan-wrapper .col-tk-target { width: 23%; min-width: 0; }
-            .tk-plan-wrapper .col-tk-term { width: 21%; min-width: 0; }
-            .tk-plan-wrapper .col-tk-action { width: 15%; min-width: 0; }
+            .tk-plan-wrapper .col-tk-transfer { width: auto; min-width: 78px; }
+            .tk-plan-wrapper .col-tk-month { width: auto; min-width: 140px; }
+            .tk-plan-wrapper .col-tk-target { width: auto; min-width: 126px; }
+            .tk-plan-wrapper .col-tk-term { width: auto; min-width: 114px; }
+            .tk-plan-wrapper .col-tk-action { width: auto; min-width: 82px; }
         }
 
         /* iPhone 14 Plus Landscape (926x428) */
