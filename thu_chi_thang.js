@@ -655,6 +655,7 @@
                         start: dateVal,
                         term: defaultTerm,
                         end: '',
+                        interestType: TK_INTEREST_TYPES.CUOI_KY,
                         isLaiThang: false,
                         note: 'Transfer từ Kế Hoạch'
                     });
@@ -758,6 +759,31 @@
             }
         }
 
+        const TK_INTEREST_TYPES = {
+            CUOI_KY: 'cuoi_ky',
+            DAU_KY: 'dau_ky',
+            THANG: 'thang'
+        };
+
+        function normalizeTkInterestType(value) {
+            if (value === TK_INTEREST_TYPES.DAU_KY || value === TK_INTEREST_TYPES.THANG || value === TK_INTEREST_TYPES.CUOI_KY) {
+                return value;
+            }
+            return TK_INTEREST_TYPES.CUOI_KY;
+        }
+
+        function getTkInterestType(acc) {
+            if (acc) {
+                if (acc.interestType === TK_INTEREST_TYPES.DAU_KY || acc.interestType === TK_INTEREST_TYPES.THANG || acc.interestType === TK_INTEREST_TYPES.CUOI_KY) {
+                    return acc.interestType;
+                }
+                if (acc.isLaiThang === true) {
+                    return TK_INTEREST_TYPES.THANG;
+                }
+            }
+            return TK_INTEREST_TYPES.CUOI_KY;
+        }
+
         function renderTkAccounts() {
             const tbody = document.getElementById('tk_accounts_body');
 
@@ -809,8 +835,18 @@
             entries.forEach(({ acc, startD, actualEndD, isExpired }) => {
                 tongVon += acc.capital;
 
+                const interestType = getTkInterestType(acc);
+
                 let laiTamTinh = 0;
-                if (startD && acc.capital > 0 && acc.rate > 0 && today > startD) {
+                if (interestType === TK_INTEREST_TYPES.DAU_KY) {
+                    if (startD && actualEndD && !isNaN(actualEndD.getTime()) && acc.capital > 0 && acc.rate > 0) {
+                        const diffTime = actualEndD - startD;
+                        const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
+                        if (days > 0) {
+                            laiTamTinh = (acc.capital * (acc.rate / 100) / 365) * days;
+                        }
+                    }
+                } else if (startD && acc.capital > 0 && acc.rate > 0 && today > startD) {
                     let calcDate = today;
                     // Nếu ngày hiện tại lớn hơn hoặc bằng ngày kết thúc -> Ngưng tính lãi
                     if (actualEndD && today >= actualEndD) {
@@ -821,8 +857,8 @@
                     laiTamTinh = (acc.capital * (acc.rate / 100) / 365) * days;
                 }
 
-                // Chỉ cộng dồn nếu KHÔNG check Lãi Tháng
-                if (!acc.isLaiThang) {
+                // Chỉ cộng dồn vào TỔNG LÃI nếu là loại Cuối kỳ
+                if (interestType === TK_INTEREST_TYPES.CUOI_KY) {
                     tongLai += laiTamTinh;
                 }
 
@@ -848,7 +884,13 @@
                     <td class="text-center" style="font-weight: bold; color: #555;">${acc.end || '---'}</td>
                     <td class="text-center" style="color: #1976D2; font-weight: bold;">${formatNumber(laiTamTinh)}</td>
                     <td><input type="text" class="user-input text-left-input" value="${acc.note}" onchange="updateTkAccountRow('${acc.id}', 'note', this.value)" style="font-weight: normal; color: #333;" ${disabledAttr}></td>
-                    <td class="text-center"><input type="checkbox" class="chk-box" ${acc.isLaiThang ? 'checked' : ''} onchange="updateTkAccountRow('${acc.id}', 'isLaiThang', this.checked)" ${disabledAttr}></td>
+                    <td class="text-center">
+                        <select class="user-input tk-interest-type-select" aria-label="Loại lãi" onchange="updateTkAccountRow('${acc.id}', 'interestType', this.value)" ${disabledAttr}>
+                            <option value="cuoi_ky" ${interestType === TK_INTEREST_TYPES.CUOI_KY ? 'selected' : ''}>Cuối kỳ</option>
+                            <option value="dau_ky" ${interestType === TK_INTEREST_TYPES.DAU_KY ? 'selected' : ''}>Đầu kỳ</option>
+                            <option value="thang" ${interestType === TK_INTEREST_TYPES.THANG ? 'selected' : ''}>Tháng</option>
+                        </select>
+                    </td>
                     <td class="text-center">
                         <button class="action-btn" onclick="removeTkAccountRow('${acc.id}')" ${disabledAttr}>Xóa</button>
                     </td>
@@ -876,10 +918,10 @@
 
         function addTkAccountRow() {
             let newId = generateId();
-            let newData = { id: newId, capital: 0, rate: 0, start: '', term: 12, end: '', isLaiThang: false, note: '' };
+            let newData = { id: newId, capital: 0, rate: 0, start: '', term: 12, end: '', interestType: TK_INTEREST_TYPES.CUOI_KY, isLaiThang: false, note: '' };
             if (appData.tkAccounts.length > 0) {
                 const last = appData.tkAccounts[appData.tkAccounts.length - 1]; // Sao chép dòng cuối
-                newData = { ...last, id: newId, isLaiThang: false };
+                newData = { ...last, id: newId, interestType: TK_INTEREST_TYPES.CUOI_KY, isLaiThang: false };
             }
             appData.tkAccounts.push(newData);
             renderTkAccounts();
@@ -891,7 +933,15 @@
             if (acc) {
                 if (field === 'capital') acc.capital = parseFormattedNumber(value);
                 else if (field === 'rate' || field === 'term') acc[field] = parseFloat(value) || 0;
-                else if (field === 'isLaiThang') acc[field] = value; // Cập nhật checkbox
+                else if (field === 'interestType') {
+                    const normalized = normalizeTkInterestType(value);
+                    acc.interestType = normalized;
+                    acc.isLaiThang = (normalized === TK_INTEREST_TYPES.THANG);
+                }
+                else if (field === 'isLaiThang') {
+                    acc.isLaiThang = Boolean(value);
+                    acc.interestType = acc.isLaiThang ? TK_INTEREST_TYPES.THANG : TK_INTEREST_TYPES.CUOI_KY;
+                }
                 else acc[field] = value;
                 renderTkAccounts();
 
@@ -962,8 +1012,8 @@
                 if (acc) {
                     if (!firstSelectedAcc) firstSelectedAcc = acc;
                     totalCap += acc.capital;
-                    // Tính lãi tạm tính
-                    if (acc.start && acc.capital > 0 && acc.rate > 0) {
+                    // Chỉ cộng lãi tạm tính khi là loại Cuối kỳ
+                    if (getTkInterestType(acc) === TK_INTEREST_TYPES.CUOI_KY && acc.start && acc.capital > 0 && acc.rate > 0) {
                         const startD = new Date(acc.start);
                         if (!isNaN(startD) && today > startD) {
                             let calcDate = today;
@@ -980,9 +1030,7 @@
 
                             const diffTime = calcDate - startD;
                             const days = Math.floor(diffTime / (1000 * 60 * 60 * 24) + 1);
-                            if (!acc.isLaiThang) {
-                                totalLai += (acc.capital * (acc.rate / 100) / 365) * days;
-                            }
+                            totalLai += (acc.capital * (acc.rate / 100) / 365) * days;
                         }
                     }
                 }
@@ -1001,6 +1049,8 @@
                 start: todayStr, // Bắt đầu từ hôm nay
                 term: firstSelectedAcc ? firstSelectedAcc.term : 12,
                 end: '',
+                interestType: TK_INTEREST_TYPES.CUOI_KY,
+                isLaiThang: false,
                 note: `Đã Merger tháng ${month}/${year}`
             });
 

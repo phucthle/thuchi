@@ -1379,6 +1379,17 @@
             }
         }
 
+        .tk-accounts-wrapper select.tk-interest-type-select {
+            text-align: center;
+            text-align-last: center;
+            padding: 8px 4px;
+        }
+
+        .tk-accounts-wrapper select.tk-interest-type-select:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+
         /* Mobile/Tablet TK Accounts Summary & Table Column Sizing */
         @media (max-width: 768px), (pointer: coarse) and (max-width: 960px) {
             .tk-acc-summary {
@@ -1403,7 +1414,7 @@
 
             .tk-accounts-wrapper table {
                 width: auto;
-                min-width: 1017px;
+                min-width: 1041px;
                 table-layout: auto;
             }
 
@@ -1470,8 +1481,8 @@
 
             .tk-accounts-wrapper th:nth-last-child(2),
             .tk-accounts-wrapper td:nth-last-child(2) {
-                width: 72px !important;
-                min-width: 72px;
+                width: 96px !important;
+                min-width: 96px;
             }
 
             .tk-accounts-wrapper th:nth-last-child(1),
@@ -1483,6 +1494,16 @@
             .tk-accounts-wrapper input.user-input {
                 font-size: 12px;
                 padding: 4px;
+                min-height: 34px;
+                width: 100%;
+                min-width: 0;
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+
+            .tk-accounts-wrapper select.user-input {
+                font-size: 12px;
+                padding: 4px 2px;
                 min-height: 34px;
                 width: 100%;
                 min-width: 0;
