@@ -21,8 +21,12 @@
 
     <!-- TAB NAVIGATION -->
     <div class="tab" id="tab_header">
-        <div id="tab_scroll_container">
-            <!-- Tabs Sổ inserted here -->
+        <div id="tab_scroll_wrap">
+            <button type="button" id="tab_scroll_prev" class="tab-scroll-btn" aria-label="Cuộn danh sách sổ sang trái" hidden>‹</button>
+            <div id="tab_scroll_container">
+                <!-- Tabs Sổ inserted here -->
+            </div>
+            <button type="button" id="tab_scroll_next" class="tab-scroll-btn" aria-label="Cuộn danh sách sổ sang phải" hidden>›</button>
         </div>
         <div id="tab_static_controls">
             <button class="add-tab-btn" onclick="addNewSoTab()">+ Thêm sổ</button>

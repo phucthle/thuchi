@@ -222,7 +222,7 @@
                     renderSoTable(tabId);
                 }
                 const btn = document.getElementById(`btn_${tabId}`);
-                if (btn) { btn.classList.add("active"); btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); }
+                if (btn) { btn.classList.add("active"); btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest', container: 'nearest' }); }
             }
         }
 
@@ -387,6 +387,7 @@
                 }
             }
             appData.soData[tabId].name = input.value;
+            if (typeof scheduleTabScrollUI === 'function') scheduleTabScrollUI();
             fixedCostsDirty = true;
             if (activeTabId === 'summary') {
                 renderFixedCostsSection(); renderSummary();
@@ -1849,7 +1850,7 @@
 
             // Đóng gói và lưu JSON
             const jsonStr = JSON.stringify(appData, null, 2);
-            const blob = new Blob([jsonStr], { type: "text/plain" });
+            const blob = new Blob([jsonStr], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
@@ -2045,24 +2046,180 @@
             addNewSoTab(null, null, { skipSwitch: true, deferTableRender: true });
             switchTab('summary');
 
-            const slider = document.getElementById('tab_scroll_container');
-            let isDown = false; let startX; let scrollLeft; let sliderOffsetLeft = 0;
-            slider.addEventListener('mousedown', (e) => {
-                if (e.target.tagName.toLowerCase() === 'button' || e.target.tagName.toLowerCase() === 'span') return;
-                isDown = true; slider.classList.add('active');
-                sliderOffsetLeft = slider.offsetLeft;
-                startX = e.pageX - sliderOffsetLeft; scrollLeft = slider.scrollLeft;
-            });
-            slider.addEventListener('mouseleave', () => { isDown = false; slider.classList.remove('active'); });
-            slider.addEventListener('mouseup', () => { isDown = false; slider.classList.remove('active'); });
-            slider.addEventListener('mousemove', (e) => {
-                if (!isDown) return; e.preventDefault();
-                const x = e.pageX - sliderOffsetLeft;
-                slider.scrollLeft = scrollLeft - (x - startX) * 2;
-            });
+            initTabScrollControls();
 
             initPwaServiceWorker();
         });
+
+        let scheduleTabScrollUI = () => {};
+
+        function initTabScrollControls() {
+            const wrap = document.getElementById('tab_scroll_wrap');
+            const slider = document.getElementById('tab_scroll_container');
+            const prevBtn = document.getElementById('tab_scroll_prev');
+            const nextBtn = document.getElementById('tab_scroll_next');
+            if (!slider || !wrap || !prevBtn || !nextBtn) return;
+
+            const DRAG_THRESHOLD = 5;
+            const finePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+            let uiRafId = 0;
+            let dragRafId = 0;
+            let isPointerDown = false;
+            let isDragging = false;
+            let suppressNextClick = false;
+            let clearSuppressTimer = 0;
+            let activePointerId = null;
+            let startX = 0;
+            let startScrollLeft = 0;
+            let pendingScrollLeft = 0;
+
+            function updateTabScrollUI() {
+                uiRafId = 0;
+                const maxScroll = slider.scrollWidth - slider.clientWidth;
+                const showArrows = finePointerQuery.matches && maxScroll > 1;
+                wrap.classList.toggle('is-overflowing', showArrows);
+                prevBtn.hidden = !showArrows;
+                nextBtn.hidden = !showArrows;
+                prevBtn.disabled = !showArrows || slider.scrollLeft <= 1;
+                nextBtn.disabled = !showArrows || slider.scrollLeft >= maxScroll - 1;
+            }
+
+            scheduleTabScrollUI = () => {
+                if (uiRafId) return;
+                uiRafId = requestAnimationFrame(updateTabScrollUI);
+            };
+
+            function scrollByStep(direction) {
+                const step = Math.max(150, Math.round(slider.clientWidth * 0.65));
+                slider.scrollBy({ left: direction * step, behavior: 'smooth' });
+            }
+
+            prevBtn.addEventListener('click', () => scrollByStep(-1));
+            nextBtn.addEventListener('click', () => scrollByStep(1));
+
+            function applyPendingScroll() {
+                dragRafId = 0;
+                slider.scrollLeft = pendingScrollLeft;
+            }
+
+            function onPointerMove(e) {
+                if (!isPointerDown || e.pointerId !== activePointerId) return;
+                const dx = e.clientX - startX;
+                if (!isDragging) {
+                    if (Math.abs(dx) < DRAG_THRESHOLD) return;
+                    isDragging = true;
+                    suppressNextClick = true;
+                    slider.classList.add('is-dragging');
+                }
+                e.preventDefault();
+                pendingScrollLeft = startScrollLeft - dx;
+                if (!dragRafId) {
+                    dragRafId = requestAnimationFrame(applyPendingScroll);
+                }
+            }
+
+            function stopDrag(flush) {
+                if (!isPointerDown) return;
+                isPointerDown = false;
+                activePointerId = null;
+                window.removeEventListener('pointermove', onPointerMove);
+                window.removeEventListener('pointerup', onPointerUp);
+                window.removeEventListener('pointercancel', onPointerCancel);
+                window.removeEventListener('blur', onWindowBlur);
+                if (dragRafId) {
+                    cancelAnimationFrame(dragRafId);
+                    dragRafId = 0;
+                    if (flush && isDragging) {
+                        slider.scrollLeft = pendingScrollLeft;
+                    }
+                }
+                if (isDragging) {
+                    isDragging = false;
+                    slider.classList.remove('is-dragging');
+                    clearTimeout(clearSuppressTimer);
+                    clearSuppressTimer = setTimeout(() => {
+                        suppressNextClick = false;
+                    }, 0);
+                }
+            }
+
+            function onPointerUp(e) {
+                if (e.pointerId !== activePointerId) return;
+                stopDrag(true);
+            }
+
+            function onPointerCancel(e) {
+                if (e.pointerId !== activePointerId) return;
+                stopDrag(false);
+            }
+
+            function onWindowBlur() {
+                stopDrag(false);
+            }
+
+            slider.addEventListener('pointerdown', (e) => {
+                if (e.pointerType !== 'mouse' || e.button !== 0 || e.isPrimary === false) return;
+                if (e.target.closest('.close-tab-span')) return;
+                if (slider.scrollWidth <= slider.clientWidth + 1) return;
+                clearTimeout(clearSuppressTimer);
+                suppressNextClick = false;
+                isPointerDown = true;
+                isDragging = false;
+                activePointerId = e.pointerId;
+                startX = e.clientX;
+                startScrollLeft = slider.scrollLeft;
+                pendingScrollLeft = startScrollLeft;
+                window.addEventListener('pointermove', onPointerMove, { passive: false });
+                window.addEventListener('pointerup', onPointerUp);
+                window.addEventListener('pointercancel', onPointerCancel);
+                window.addEventListener('blur', onWindowBlur);
+            });
+
+            slider.addEventListener('click', (e) => {
+                if (!suppressNextClick) return;
+                e.preventDefault();
+                e.stopPropagation();
+                clearTimeout(clearSuppressTimer);
+                suppressNextClick = false;
+            }, true);
+
+            slider.addEventListener('dragstart', (e) => e.preventDefault());
+
+            slider.addEventListener('wheel', (e) => {
+                const maxScroll = slider.scrollWidth - slider.clientWidth;
+                if (maxScroll <= 1) return;
+                if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.deltaY === 0) return;
+                const unit = e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? slider.clientWidth : 1);
+                const delta = e.deltaY * unit;
+                const canScroll = (delta < 0 && slider.scrollLeft > 0) || (delta > 0 && slider.scrollLeft < maxScroll - 1);
+                if (!canScroll) return;
+                e.preventDefault();
+                slider.scrollLeft += delta;
+            }, { passive: false });
+
+            slider.addEventListener('scroll', scheduleTabScrollUI, { passive: true });
+
+            if (typeof ResizeObserver === 'function') {
+                const resizeObserver = new ResizeObserver(scheduleTabScrollUI);
+                resizeObserver.observe(slider);
+                resizeObserver.observe(wrap);
+            } else {
+                window.addEventListener('resize', scheduleTabScrollUI, { passive: true });
+            }
+
+            if (typeof MutationObserver === 'function') {
+                const mutationObserver = new MutationObserver(scheduleTabScrollUI);
+                mutationObserver.observe(slider, { childList: true });
+            }
+
+            if (typeof finePointerQuery.addEventListener === 'function') {
+                finePointerQuery.addEventListener('change', scheduleTabScrollUI);
+            } else if (typeof finePointerQuery.addListener === 'function') {
+                finePointerQuery.addListener(scheduleTabScrollUI);
+            }
+
+            scheduleTabScrollUI();
+        }
 
         function initPwaServiceWorker() {
             if (!('serviceWorker' in navigator)) return;

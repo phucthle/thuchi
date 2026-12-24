@@ -111,10 +111,18 @@
             width: 100%;
         }
 
+        #tab_scroll_wrap {
+            display: flex;
+            align-items: stretch;
+            flex-grow: 1;
+            min-width: 0;
+        }
+
         #tab_scroll_container {
             display: flex;
             overflow-x: auto;
             flex-grow: 1;
+            min-width: 0;
             white-space: nowrap;
             cursor: grab;
             user-select: none;
@@ -125,9 +133,90 @@
             display: none;
         }
 
-        #tab_scroll_container.active {
+        #tab_scroll_container button {
+            flex: 0 0 auto;
+        }
+
+        #tab_scroll_container.active,
+        #tab_scroll_container.is-dragging {
             cursor: grabbing;
             cursor: -webkit-grabbing;
+            scroll-snap-type: none;
+            scroll-behavior: auto;
+        }
+
+        #tab_scroll_container.is-dragging button {
+            cursor: grabbing;
+            cursor: -webkit-grabbing;
+        }
+
+        .tab .tab-scroll-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 32px;
+            width: 32px;
+            padding: 0;
+            font-size: 22px;
+            line-height: 1;
+            font-weight: bold;
+            color: #333;
+            background-color: #e6e6e6;
+            border: none;
+            border-right: 1px solid #ccc;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .tab .tab-scroll-btn[hidden] {
+            display: none;
+        }
+
+        #tab_scroll_next {
+            border-left: 1px solid #ccc;
+        }
+
+        .tab .tab-scroll-btn:hover:not(:disabled) {
+            background-color: #d4d4d4;
+        }
+
+        .tab .tab-scroll-btn:disabled {
+            color: #aaa;
+            background-color: #f1f1f1;
+            cursor: default;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            #tab_scroll_container {
+                --tab-scrollbar-thumb: #767676;
+                --tab-scrollbar-track: #e6e6e6;
+                scrollbar-width: thin;
+                scrollbar-color: var(--tab-scrollbar-thumb) var(--tab-scrollbar-track);
+            }
+
+            @supports not (scrollbar-color: auto) {
+                #tab_scroll_container {
+                    scrollbar-width: auto;
+                }
+
+                #tab_scroll_container::-webkit-scrollbar {
+                    display: block;
+                    height: 6px;
+                }
+
+                #tab_scroll_container::-webkit-scrollbar-track {
+                    background: var(--tab-scrollbar-track);
+                }
+
+                #tab_scroll_container::-webkit-scrollbar-thumb {
+                    background: var(--tab-scrollbar-thumb);
+                    border-radius: 3px;
+                }
+
+                #tab_scroll_container::-webkit-scrollbar-thumb:hover {
+                    background: #555555;
+                }
+            }
         }
 
         #tab_static_controls {
@@ -1034,6 +1123,14 @@
                 align-items: stretch;
                 box-sizing: border-box;
                 top: 0;
+            }
+
+            #tab_scroll_wrap {
+                width: 100%;
+            }
+
+            .tab .tab-scroll-btn {
+                display: none !important;
             }
 
             #tab_scroll_container {
