@@ -480,6 +480,10 @@
             font-weight: bold;
         }
 
+        .highlight-row td:not(:first-child) {
+            color: #006400;
+        }
+
         .total-row {
             background-color: #e8f5e9 !important;
             font-weight: bold;
@@ -774,6 +778,27 @@
             font-weight: bold;
             margin-bottom: 5px;
             color: #333;
+        }
+
+        .calc-label-row {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .calc-label-row label {
+            margin-bottom: 0;
+        }
+
+        .calc-total-result {
+            font-weight: bold;
+            color: #c62828;
+        }
+
+        .calc-total-result:empty {
+            display: none;
         }
 
         .calc-textarea {

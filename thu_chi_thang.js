@@ -1555,13 +1555,6 @@
             renderSummary();
         }
 
-        function updateManualThieuDau(monthStr, val) {
-            let parsed = parseFormattedNumber(val);
-            if (val.trim() === '' || isNaN(parsed)) delete appData.manualThieuDau[monthStr];
-            else appData.manualThieuDau[monthStr] = parsed;
-            renderSummary();
-        }
-
         // --- LOGIC GHI CHÚ BẢNG TỔNG KẾT ---
         function toggleSummaryNote(event) {
             event.stopPropagation();
@@ -1638,7 +1631,7 @@
 
             let previousTon = 0;
 
-            monthsToCalc.forEach((mStr) => {
+            monthsToCalc.forEach((mStr, mIdx) => {
                 let tongChi = 0; let tongThuPlus = 0; let beChuyen = 0;
 
                 allCosts.forEach((c, idx) => {
@@ -1653,13 +1646,14 @@
                 matrixData.rowSumThu[mStr] = tongThuPlus;
                 matrixData.row6BeChuyen[mStr] = beChuyen;
 
-                let autoThieuDau = -previousTon; // Nếu Tồn > 0 thì Thiếu đầu < 0, Tồn < 0 thì Thiếu đầu > 0
+                let autoThieuDau = (-previousTon) || 0; // Nếu Tồn > 0 thì Thiếu đầu < 0, Tồn < 0 thì Thiếu đầu > 0
                 matrixData.autoThieuDau[mStr] = autoThieuDau;
 
-                let thieuDau = autoThieuDau;
-                if (appData.manualThieuDau[mStr] !== undefined) {
-                    thieuDau = appData.manualThieuDau[mStr];
-                }
+                // Chỉ cột đầu tiên (M-1) đọc mốc chuyển kỳ đã lưu từ JSON (nếu có);
+                // từ cột thứ 2 trở đi luôn chạy tự động theo -TỒN của tháng liền trước.
+                let thieuDau = (mIdx === 0 && appData.manualThieuDau[mStr] !== undefined)
+                    ? appData.manualThieuDau[mStr]
+                    : autoThieuDau;
                 matrixData.row3ThieuDau[mStr] = thieuDau;
 
                 let thieuCuoi = appData.manualDeficit[mStr] || 0;
@@ -1710,9 +1704,8 @@
 
             tbodyParts.push('<tr class="highlight-row"><td>Thiếu đầu tháng</td>');
             monthsToRender.forEach(mStr => {
-                let autoVal = matrixData.autoThieuDau[mStr];
-                let val = appData.manualThieuDau[mStr] !== undefined ? appData.manualThieuDau[mStr] : '';
-                tbodyParts.push(`<td><input type="text" class="user-input text-center" placeholder="${formatNumber(autoVal)}" value="${formatNumber(val)}" onfocus="this.select()" onchange="updateManualThieuDau('${mStr}', this.value)" style="background:transparent;border:none;border-bottom: 1px dashed #999;background:#fff3e0;"></td>`);
+                const thieuDauVal = matrixData.row3ThieuDau[mStr];
+                tbodyParts.push(`<td class="text-center">${formatNumber(thieuDauVal)}</td>`);
             });
             tbodyParts.push('</tr>');
 
@@ -1918,6 +1911,8 @@
         function openCalcModal() {
             document.getElementById('calc_input').value = '';
             document.getElementById('calc_output').value = '';
+            const totalEl = document.getElementById('calc_total_result');
+            if (totalEl) totalEl.textContent = '';
             document.getElementById('calc_modal').style.display = 'flex';
         }
 
@@ -1925,6 +1920,8 @@
             document.getElementById('calc_modal').style.display = 'none';
             document.getElementById('calc_input').value = '';
             document.getElementById('calc_output').value = '';
+            const totalEl = document.getElementById('calc_total_result');
+            if (totalEl) totalEl.textContent = '';
         }
 
         function parseCalcLine(line) {
@@ -2039,6 +2036,8 @@
 
             // In ra Mutil-Text 2
             document.getElementById('calc_output').value = final_content;
+            const totalEl = document.getElementById('calc_total_result');
+            if (totalEl) totalEl.textContent = `${final_total_str} đồng`;
         }
 
         // --- INIT ---

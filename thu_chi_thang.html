@@ -231,11 +231,14 @@
             </div>
             <div class="calc-body">
                 <div class="calc-col">
-                    <label>Nhập thông tin chi tiêu:</label>
+                    <label for="calc_input">Nhập thông tin chi tiêu:</label>
                     <textarea id="calc_input" class="calc-textarea"></textarea>
                 </div>
                 <div class="calc-col">
-                    <label>Kết quả:</label>
+                    <div class="calc-label-row">
+                        <label for="calc_output">Kết quả:</label>
+                        <output id="calc_total_result" for="calc_input" class="calc-total-result" aria-live="polite"></output>
+                    </div>
                     <textarea id="calc_output" class="calc-textarea calc-output" readonly></textarea>
                 </div>
             </div>
