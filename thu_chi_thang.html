@@ -155,15 +155,37 @@
                 <div class="note-wrapper" id="summary_note_wrapper">
                     <button type="button" class="add-btn icon-action-btn" aria-label="Ghi chú tháng" title="Ghi chú tháng"
                         onclick="toggleSummaryNote(event)">📝</button>
-                    <div class="note-tooltip" onclick="event.stopPropagation()">
+                    <div class="note-tooltip" id="summary_note_popup" onclick="event.stopPropagation()">
                         <div class="note-tooltip-header">
-                            <span>Ghi chú tháng</span>
-                            <button type="button" class="note-close-btn" aria-label="Đóng ghi chú"
-                                onclick="document.getElementById('summary_note_wrapper').classList.remove('show')">✖</button>
+                            <span class="note-tooltip-title">Ghi chú tháng</span>
+                            <input type="text" id="summary_note_amount_input" class="note-field-input note-editable-input note-amount-input"
+                                inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="none"
+                                spellcheck="false" placeholder="Nhập số tiền..." aria-label="Nhập số tiền"
+                                oninput="handleSummaryNoteAmountInput(this)"
+                                onblur="formatSummaryNoteAmountInput(this)">
                         </div>
-                        <textarea class="note-textarea" id="summary_note_input"
-                            placeholder="Nhập ghi chú tháng tại đây..."
-                            onchange="updateSummaryNote(this.value)"></textarea>
+                        <div class="note-rows">
+                            <div class="note-row">
+                                <input type="text" id="summary_note_text_input" class="note-field-input note-editable-input note-text-input"
+                                    autocomplete="off" placeholder="Nhập nội dung ghi chú..."
+                                    aria-label="Nội dung ghi chú"
+                                    oninput="handleSummaryNoteTextInput()">
+                                <div id="summary_note_remain_display" class="note-display-cell note-remain-cell"
+                                    aria-label="Số tồn hiện tại"></div>
+                            </div>
+                            <div class="note-row note-result-row">
+                                <output id="summary_note_total_main" class="note-display-cell note-result-main"
+                                    for="summary_note_amount_input" aria-label="Tổng đã tách 4 số cuối"></output>
+                                <output id="summary_note_total_last4" class="note-display-cell note-result-last4"
+                                    for="summary_note_amount_input" aria-label="4 số cuối"></output>
+                            </div>
+                        </div>
+                        <div class="note-tooltip-actions">
+                            <button type="button" id="summary_note_save_btn" class="note-action-btn note-save-btn"
+                                onclick="saveSummaryNote()">Save</button>
+                            <button type="button" id="summary_note_cancel_btn" class="note-action-btn note-cancel-btn"
+                                onclick="requestCloseSummaryNote()">Cancel</button>
+                        </div>
                     </div>
                     <button type="button" class="add-btn icon-action-btn" aria-label="Mở công cụ tính toán chi tiêu"
                         title="Công cụ tính toán chi tiêu" onclick="openCalcModal()">🧮</button>
@@ -338,6 +360,16 @@
             </div>
         </div>
     </template>
+
+    <!-- DIALOG CẢNH BÁO MẤT DỮ LIỆU GHI CHÚ THÁNG -->
+    <dialog id="summary_note_discard_dialog" class="note-confirm-dialog" aria-labelledby="note_discard_title">
+        <h1 id="note_discard_title" class="note-confirm-title">Cảnh báo mất dữ liệu</h1>
+        <p class="note-confirm-message">Dữ liệu ghi chú tháng đã thay đổi nhưng chưa bấm Save. Nếu tắt popup sẽ mất dữ liệu vừa nhập.</p>
+        <form method="dialog" class="note-confirm-actions">
+            <button type="submit" value="cancel" class="note-action-btn note-cancel-btn" autofocus>Cancel</button>
+            <button type="submit" value="ok" class="note-action-btn note-discard-ok-btn">OK</button>
+        </form>
+    </dialog>
 
     <!-- PWA UPDATE BANNER -->
     <div id="pwa_update_banner" class="pwa-update-banner" role="status" aria-live="polite" hidden>

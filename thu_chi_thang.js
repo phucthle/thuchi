@@ -13,7 +13,7 @@
             soSplits: {},
             manualNav: {},
             manualThieuDau: {},
-            summaryNote: '',
+            summaryNote: { text: '', remain: 0 },
 
             // --- BẢN UPDATE ---
             tkAccounts: [],
@@ -1556,28 +1556,268 @@
         }
 
         // --- LOGIC GHI CHÚ BẢNG TỔNG KẾT ---
-        function toggleSummaryNote(event) {
-            event.stopPropagation();
-            const wrapper = document.getElementById('summary_note_wrapper');
-            wrapper.classList.toggle('show');
-            if (wrapper.classList.contains('show')) {
-                document.getElementById('summary_note_input').value = appData.summaryNote || '';
-                document.getElementById('summary_note_input').focus();
+        let summaryNoteLastComputedRemain = null;
+        let cachedSummaryNoteWrapper = null;
+        let summaryNoteDialogBound = false;
+
+        function formatDotInteger(num) {
+            if (num === null || num === undefined || isNaN(num)) return '';
+            return VN_NUMBER_FORMATTER.format(Math.round(num)).replace(/,/g, '.');
+        }
+
+        function parseSummaryNoteInteger(str) {
+            const raw = String(str ?? '').trim();
+            if (!raw) return null;
+            const isNegative = raw.startsWith('-');
+            const digits = raw.replace(/\D/g, '');
+            if (!digits) return null;
+            const value = parseInt(digits, 10);
+            if (isNaN(value)) return null;
+            return isNegative && value !== 0 ? -value : value;
+        }
+
+        function normalizeSummaryNote(raw) {
+            if (raw && typeof raw === 'object') {
+                const text = typeof raw.text === 'string' ? raw.text : '';
+                const remain = typeof raw.remain === 'number' && !isNaN(raw.remain)
+                    ? Math.round(raw.remain)
+                    : Math.round(parseFormattedNumber(raw.remain));
+                return { text, remain };
+            }
+            if (typeof raw === 'string') {
+                const trimmed = raw.trim();
+                if (!trimmed) return { text: '', remain: 0 };
+                const match = /^(.*?)\s*(-?\d[\d.]*)\s*$/.exec(trimmed);
+                if (match) {
+                    return {
+                        text: match[1].trim(),
+                        remain: Math.round(parseFormattedNumber(match[2]))
+                    };
+                }
+                return { text: trimmed, remain: 0 };
+            }
+            return { text: '', remain: 0 };
+        }
+
+        function getSummaryNoteElements() {
+            return {
+                wrapper: document.getElementById('summary_note_wrapper'),
+                amountInput: document.getElementById('summary_note_amount_input'),
+                textInput: document.getElementById('summary_note_text_input'),
+                remainDisplay: document.getElementById('summary_note_remain_display'),
+                totalMain: document.getElementById('summary_note_total_main'),
+                totalLast4: document.getElementById('summary_note_total_last4'),
+                saveBtn: document.getElementById('summary_note_save_btn'),
+                discardDialog: document.getElementById('summary_note_discard_dialog')
+            };
+        }
+
+        function ensureSummaryNoteDialogBound() {
+            if (summaryNoteDialogBound) return;
+            const { discardDialog } = getSummaryNoteElements();
+            if (!discardDialog) return;
+            summaryNoteDialogBound = true;
+            discardDialog.addEventListener('close', function () {
+                const choice = discardDialog.returnValue;
+                discardDialog.returnValue = '';
+                if (choice === 'ok') {
+                    closeSummaryNote();
+                } else {
+                    const { wrapper, saveBtn } = getSummaryNoteElements();
+                    if (wrapper) wrapper.classList.add('show');
+                    if (saveBtn) saveBtn.focus();
+                }
+            });
+        }
+
+        function syncSummaryNoteInputsFromState() {
+            const saved = normalizeSummaryNote(appData.summaryNote);
+            appData.summaryNote = saved;
+            const { amountInput, textInput, remainDisplay, totalMain, totalLast4 } = getSummaryNoteElements();
+            if (textInput) textInput.value = saved.text;
+            if (remainDisplay) remainDisplay.textContent = formatDotInteger(saved.remain);
+            if (amountInput) amountInput.value = '';
+            if (totalMain) totalMain.textContent = '';
+            if (totalLast4) totalLast4.textContent = '';
+            summaryNoteLastComputedRemain = null;
+        }
+
+        function updateSummaryNoteCalculation() {
+            const saved = normalizeSummaryNote(appData.summaryNote);
+            const { amountInput, totalMain, totalLast4 } = getSummaryNoteElements();
+            if (!amountInput || !totalMain || !totalLast4) return;
+
+            const amountVal = parseSummaryNoteInteger(amountInput.value);
+            if (amountVal === null) {
+                summaryNoteLastComputedRemain = null;
+                totalMain.textContent = '';
+                totalLast4.textContent = '';
+                return;
+            }
+
+            const total = amountVal + saved.remain;
+            const mainPart = Math.trunc(total / 10000) * 10000;
+            const last4Part = total - mainPart;
+            summaryNoteLastComputedRemain = last4Part;
+            totalMain.textContent = formatDotInteger(mainPart);
+            totalLast4.textContent = formatDotInteger(last4Part);
+        }
+
+        function handleSummaryNoteAmountInput(inputEl) {
+            if (!inputEl) return;
+            const raw = inputEl.value;
+            const caretPos = inputEl.selectionStart ?? raw.length;
+            const digitsBeforeCaret = raw.slice(0, caretPos).replace(/\D/g, '').length;
+            const trimmed = raw.trim();
+
+            if (!trimmed) {
+                inputEl.value = '';
+                updateSummaryNoteCalculation();
+                return;
+            }
+            if (trimmed === '-') {
+                inputEl.value = '-';
+                updateSummaryNoteCalculation();
+                return;
+            }
+
+            const parsed = parseSummaryNoteInteger(raw);
+            if (parsed === null) {
+                inputEl.value = '';
+                updateSummaryNoteCalculation();
+                return;
+            }
+
+            const formatted = formatDotInteger(parsed);
+            inputEl.value = formatted;
+
+            let newCaret = formatted.length;
+            if (digitsBeforeCaret === 0) {
+                newCaret = formatted.startsWith('-') ? 1 : 0;
+            } else {
+                let seenDigits = 0;
+                for (let i = 0; i < formatted.length; i++) {
+                    if (/\d/.test(formatted[i])) {
+                        seenDigits++;
+                        if (seenDigits === digitsBeforeCaret) {
+                            newCaret = i + 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (typeof inputEl.setSelectionRange === 'function') {
+                inputEl.setSelectionRange(newCaret, newCaret);
+            }
+            updateSummaryNoteCalculation();
+        }
+
+        function formatSummaryNoteAmountInput(inputEl) {
+            if (!inputEl) return;
+            const parsed = parseSummaryNoteInteger(inputEl.value);
+            inputEl.value = parsed === null ? '' : formatDotInteger(parsed);
+            updateSummaryNoteCalculation();
+        }
+
+        function handleSummaryNoteTextInput() {
+            // Dirty state is computed dynamically from current inputs vs saved appData.summaryNote
+        }
+
+        function isSummaryNoteDirty() {
+            const saved = normalizeSummaryNote(appData.summaryNote);
+            const { amountInput, textInput } = getSummaryNoteElements();
+            const textChanged = textInput ? textInput.value !== saved.text : false;
+            const amountEntered = amountInput ? amountInput.value.trim() !== '' : false;
+            return textChanged || amountEntered;
+        }
+
+        function openSummaryNote() {
+            ensureSummaryNoteDialogBound();
+            const { wrapper, amountInput } = getSummaryNoteElements();
+            if (!wrapper) return;
+            syncSummaryNoteInputsFromState();
+            wrapper.classList.add('show');
+            if (amountInput) amountInput.focus();
+        }
+
+        function closeSummaryNote() {
+            const { wrapper, amountInput, totalMain, totalLast4 } = getSummaryNoteElements();
+            if (wrapper) wrapper.classList.remove('show');
+            if (amountInput) amountInput.value = '';
+            if (totalMain) totalMain.textContent = '';
+            if (totalLast4) totalLast4.textContent = '';
+            summaryNoteLastComputedRemain = null;
+        }
+
+        function requestCloseSummaryNote() {
+            const { wrapper, discardDialog } = getSummaryNoteElements();
+            if (!wrapper || !wrapper.classList.contains('show')) return;
+            if (!isSummaryNoteDirty()) {
+                closeSummaryNote();
+                return;
+            }
+            ensureSummaryNoteDialogBound();
+            if (discardDialog && typeof discardDialog.showModal === 'function') {
+                if (!discardDialog.open) {
+                    discardDialog.returnValue = '';
+                    discardDialog.showModal();
+                }
+            } else if (confirm("Dữ liệu ghi chú tháng đã thay đổi nhưng chưa bấm Save. Nếu tắt popup sẽ mất dữ liệu vừa nhập.")) {
+                closeSummaryNote();
             }
         }
 
-        function updateSummaryNote(val) {
-            appData.summaryNote = val;
+        function saveSummaryNote() {
+            const saved = normalizeSummaryNote(appData.summaryNote);
+            const { textInput } = getSummaryNoteElements();
+            const nextText = textInput ? textInput.value : saved.text;
+            const nextRemain = summaryNoteLastComputedRemain !== null
+                ? summaryNoteLastComputedRemain
+                : saved.remain;
+
+            appData.summaryNote = {
+                text: nextText,
+                remain: nextRemain
+            };
+
+            // Giữ popup mở, cập nhật ngay ô tồn (2) thành (3) và xóa trống ô (1) + Dòng 2
+            syncSummaryNoteInputsFromState();
         }
 
-        // Tự động đóng tooltip khi click ra ngoài
-        let cachedSummaryNoteWrapper = null;
-        document.addEventListener('click', function () {
+        function toggleSummaryNote(event) {
+            event.stopPropagation();
+            const { wrapper } = getSummaryNoteElements();
+            if (!wrapper) return;
+            if (wrapper.classList.contains('show')) {
+                requestCloseSummaryNote();
+            } else {
+                openSummaryNote();
+            }
+        }
+
+        // Tự động đóng popup ghi chú khi click ra ngoài (có kiểm tra thay đổi chưa lưu)
+        document.addEventListener('click', function (event) {
+            const discardDialog = document.getElementById('summary_note_discard_dialog');
+            if (discardDialog && (discardDialog.open || discardDialog.contains(event.target))) return;
             if (!cachedSummaryNoteWrapper) {
                 cachedSummaryNoteWrapper = document.getElementById('summary_note_wrapper');
             }
             if (cachedSummaryNoteWrapper && cachedSummaryNoteWrapper.classList.contains('show')) {
-                cachedSummaryNoteWrapper.classList.remove('show');
+                if (cachedSummaryNoteWrapper.contains(event.target)) return;
+                requestCloseSummaryNote();
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') return;
+            const discardDialog = document.getElementById('summary_note_discard_dialog');
+            if (discardDialog && discardDialog.open) return;
+            if (!cachedSummaryNoteWrapper) {
+                cachedSummaryNoteWrapper = document.getElementById('summary_note_wrapper');
+            }
+            if (cachedSummaryNoteWrapper && cachedSummaryNoteWrapper.classList.contains('show')) {
+                event.preventDefault();
+                requestCloseSummaryNote();
             }
         });
 
@@ -1841,6 +2081,9 @@
                 });
             }
 
+            // Chuẩn hóa cấu trúc ghi chú tháng trước khi xuất JSON
+            appData.summaryNote = normalizeSummaryNote(appData.summaryNote);
+
             // Đóng gói và lưu JSON
             const jsonStr = JSON.stringify(appData, null, 2);
             const blob = new Blob([jsonStr], { type: "application/json" });
@@ -1885,7 +2128,8 @@
             if (data.tkAccounts) appData.tkAccounts = data.tkAccounts; else appData.tkAccounts = [];
             if (data.transferred) appData.transferred = data.transferred; else appData.transferred = { so: {}, tkPlan: {} };
             if (data.historicalSoInterest) appData.historicalSoInterest = data.historicalSoInterest; else appData.historicalSoInterest = {};
-            if (data.summaryNote !== undefined) appData.summaryNote = data.summaryNote; else appData.summaryNote = '';
+            appData.summaryNote = normalizeSummaryNote(data.summaryNote);
+            syncSummaryNoteInputsFromState();
 
             appData.isMergingTk = false; appData.mergeSelections = {}; // reset trạng thái merge
             fixedCostsDirty = true;
