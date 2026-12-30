@@ -1559,6 +1559,7 @@
         let summaryNoteLastComputedRemain = null;
         let cachedSummaryNoteWrapper = null;
         let summaryNoteDialogBound = false;
+        let summaryNoteCopyTimer = null;
 
         function formatDotInteger(num) {
             if (num === null || num === undefined || isNaN(num)) return '';
@@ -1612,12 +1613,24 @@
             };
         }
 
+        function setIoControlsDisabled(disabled) {
+            document.querySelectorAll('.io-controls .io-btn').forEach(btn => {
+                btn.disabled = !!disabled;
+            });
+        }
+
+        function isSummaryNoteDiscardDialogOpen() {
+            const discardDialog = document.getElementById('summary_note_discard_dialog');
+            return !!(discardDialog && discardDialog.open);
+        }
+
         function ensureSummaryNoteDialogBound() {
             if (summaryNoteDialogBound) return;
             const { discardDialog } = getSummaryNoteElements();
             if (!discardDialog) return;
             summaryNoteDialogBound = true;
             discardDialog.addEventListener('close', function () {
+                setIoControlsDisabled(false);
                 const choice = discardDialog.returnValue;
                 discardDialog.returnValue = '';
                 if (choice === 'ok') {
@@ -1731,16 +1744,76 @@
             return textChanged || amountEntered;
         }
 
+        function resetSummaryNoteSaveButtonFeedback() {
+            if (summaryNoteCopyTimer) {
+                clearTimeout(summaryNoteCopyTimer);
+                summaryNoteCopyTimer = null;
+            }
+            const { saveBtn } = getSummaryNoteElements();
+            if (saveBtn) {
+                saveBtn.textContent = 'Save';
+                saveBtn.classList.remove('is-copied');
+            }
+        }
+
+        function copyTextFallback(text) {
+            const tempArea = document.createElement('textarea');
+            tempArea.value = text;
+            tempArea.setAttribute('readonly', '');
+            tempArea.style.position = 'fixed';
+            tempArea.style.top = '-9999px';
+            tempArea.style.left = '-9999px';
+            tempArea.style.opacity = '0';
+            document.body.appendChild(tempArea);
+            tempArea.focus();
+            tempArea.select();
+            tempArea.setSelectionRange(0, text.length);
+            let copied = false;
+            try {
+                copied = document.execCommand('copy');
+            } catch (err) {
+                copied = false;
+            }
+            document.body.removeChild(tempArea);
+            return copied;
+        }
+
+        function copySummaryNoteMainValue(valueToCopy) {
+            if (!valueToCopy) return;
+            const showCopiedFeedback = () => {
+                const { saveBtn } = getSummaryNoteElements();
+                if (!saveBtn) return;
+                resetSummaryNoteSaveButtonFeedback();
+                saveBtn.textContent = '✓ Đã lưu & Copy';
+                saveBtn.classList.add('is-copied');
+                summaryNoteCopyTimer = setTimeout(() => {
+                    resetSummaryNoteSaveButtonFeedback();
+                }, 1500);
+            };
+
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+                navigator.clipboard.writeText(valueToCopy).then(() => {
+                    showCopiedFeedback();
+                }).catch(() => {
+                    if (copyTextFallback(valueToCopy)) showCopiedFeedback();
+                });
+            } else if (copyTextFallback(valueToCopy)) {
+                showCopiedFeedback();
+            }
+        }
+
         function openSummaryNote() {
             ensureSummaryNoteDialogBound();
             const { wrapper, amountInput } = getSummaryNoteElements();
             if (!wrapper) return;
+            resetSummaryNoteSaveButtonFeedback();
             syncSummaryNoteInputsFromState();
             wrapper.classList.add('show');
             if (amountInput) amountInput.focus();
         }
 
         function closeSummaryNote() {
+            resetSummaryNoteSaveButtonFeedback();
             const { wrapper, amountInput, totalMain, totalLast4 } = getSummaryNoteElements();
             if (wrapper) wrapper.classList.remove('show');
             if (amountInput) amountInput.value = '';
@@ -1760,17 +1833,24 @@
             if (discardDialog && typeof discardDialog.showModal === 'function') {
                 if (!discardDialog.open) {
                     discardDialog.returnValue = '';
+                    setIoControlsDisabled(true);
                     discardDialog.showModal();
                 }
-            } else if (confirm("Dữ liệu ghi chú tháng đã thay đổi nhưng chưa bấm Save. Nếu tắt popup sẽ mất dữ liệu vừa nhập.")) {
-                closeSummaryNote();
+            } else {
+                setIoControlsDisabled(true);
+                const ok = confirm("Dữ liệu ghi chú tháng đã thay đổi nhưng chưa bấm Save. Nếu tắt popup sẽ mất dữ liệu vừa nhập.");
+                setIoControlsDisabled(false);
+                if (ok) closeSummaryNote();
             }
         }
 
         function saveSummaryNote() {
             const saved = normalizeSummaryNote(appData.summaryNote);
-            const { textInput } = getSummaryNoteElements();
+            const { textInput, totalMain } = getSummaryNoteElements();
             const nextText = textInput ? textInput.value : saved.text;
+            const valueToCopy = (summaryNoteLastComputedRemain !== null && totalMain)
+                ? totalMain.textContent.trim()
+                : '';
             const nextRemain = summaryNoteLastComputedRemain !== null
                 ? summaryNoteLastComputedRemain
                 : saved.remain;
@@ -1779,6 +1859,12 @@
                 text: nextText,
                 remain: nextRemain
             };
+
+            if (valueToCopy) {
+                copySummaryNoteMainValue(valueToCopy);
+            } else {
+                resetSummaryNoteSaveButtonFeedback();
+            }
 
             // Giữ popup mở, cập nhật ngay ô tồn (2) thành (3) và xóa trống ô (1) + Dòng 2
             syncSummaryNoteInputsFromState();
@@ -1795,7 +1881,7 @@
             }
         }
 
-        // Tự động đóng popup ghi chú khi click ra ngoài (có kiểm tra thay đổi chưa lưu)
+        // Tự động đóng popup ghi chú khi click ra ngoài (chặn ở pha capture khi chưa lưu để không kích hoạt nút Lưu/Nạp dữ liệu)
         document.addEventListener('click', function (event) {
             const discardDialog = document.getElementById('summary_note_discard_dialog');
             if (discardDialog && (discardDialog.open || discardDialog.contains(event.target))) return;
@@ -1804,9 +1890,13 @@
             }
             if (cachedSummaryNoteWrapper && cachedSummaryNoteWrapper.classList.contains('show')) {
                 if (cachedSummaryNoteWrapper.contains(event.target)) return;
+                if (isSummaryNoteDirty()) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
                 requestCloseSummaryNote();
             }
-        });
+        }, true);
 
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') return;
@@ -1990,6 +2080,7 @@
 
         // --- LƯU / NẠP DATA ---
         function saveData() {
+            if (isSummaryNoteDiscardDialogOpen()) return;
             if (!appData.historicalSoInterest) appData.historicalSoInterest = {};
             const currentD = new Date();
             const prevD = new Date(currentD.getFullYear(), currentD.getMonth() - 1, 1);
@@ -2097,7 +2188,10 @@
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
-        function triggerLoad() { document.getElementById('file_loader').click(); }
+        function triggerLoad() {
+            if (isSummaryNoteDiscardDialogOpen()) return;
+            document.getElementById('file_loader').click();
+        }
 
         function loadData(input) {
             const file = input.files[0];

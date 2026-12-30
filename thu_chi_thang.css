@@ -931,14 +931,15 @@
 
         .note-amount-input {
             flex: 1;
-            text-align: right;
+            text-align: center;
             font-variant-numeric: tabular-nums;
         }
 
         .note-display-cell {
             display: flex;
             align-items: center;
-            justify-content: flex-end;
+            justify-content: center;
+            text-align: center;
             width: 100%;
             min-width: 0;
             min-height: 38px;
@@ -999,6 +1000,15 @@
 
         .note-save-btn:hover {
             background-color: #1976D2;
+        }
+
+        .note-save-btn.is-copied {
+            background-color: #2e7d32;
+            border-color: #1b5e20;
+        }
+
+        .note-save-btn.is-copied:hover {
+            background-color: #1b5e20;
         }
 
         .note-cancel-btn {
@@ -1064,6 +1074,12 @@
             justify-content: center;
             gap: 12px;
             margin: 0;
+        }
+
+        .tab .io-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            pointer-events: none;
         }
 
         /* --- TOI UU PC FULLSCREEN (>= 1680px) --- */
