@@ -13,7 +13,7 @@
   "icons": [
     {
       "src": "apple-touch-icon.png",
-      "sizes": "180x180",
+      "sizes": "1024x1024",
       "type": "image/png"
     },
     {

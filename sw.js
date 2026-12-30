@@ -6,6 +6,7 @@ const ASSETS = [
     './thu_chi_thang.css',
     './thu_chi_thang.js',
     './manifest.webmanifest',
+    './favicon.ico',
     './apple-touch-icon.png',
     './icon-192.png',
     './icon-512.png'
